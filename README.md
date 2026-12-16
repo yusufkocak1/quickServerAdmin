@@ -13,7 +13,7 @@ VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
 - **SFTP**: Klasörlerde gezinme, dosya indirme/yükleme (ilerleme ve iptal), klasör oluşturma, yeniden adlandırma, silme.
 - **Anahtar oluşturma**: Uygulama içinde ed25519 anahtar üretir, sunucuya eklenecek komutu kopyala/paylaş ile verir.
 - **Uygulama kısayolları**: Portainer, Jenkins, Grafana, Uptime Kuma, Nginx Proxy Manager veya herhangi bir web paneli için kısayol. Uygulama içi tarayıcıda açılır, kaydedilen bilgilerle otomatik giriş yapar. Dışarıya kapalı paneller SSH tüneli üzerinden açılabilir.
-- **Portainer (yerel)**: Portainer kısayolları API ile uygulama içinde açılır: ortamlar, stack'e göre gruplanmış konteynerler, başlat/durdur/yeniden başlat, canlı loglar, stack başlat/durdur. Kullanıcı adı + parola veya API anahtarı (ptr_…) ile.
+- **Portainer (yerel)**: Portainer kısayolları API ile uygulama içinde açılır: ortamlar, stack'e göre gruplanmış konteynerler, başlat/durdur/yeniden başlat, canlı loglar, konteyner içinde terminal (exec), stack başlat/durdur (Portainer dışında docker compose ile kurulanlar dahil). Kullanıcı adı + parola veya API anahtarı (ptr_…) ile.
 - **Jenkins (yerel)**: Jenkins kısayolları REST API ile uygulama içinde açılır: iş listesi (klasör desteği), build geçmişi, parametreli build başlatma, canlı konsol çıktısı, build durdurma. İstenirse web arayüzüne geçilebilir.
 
 ## Derleme

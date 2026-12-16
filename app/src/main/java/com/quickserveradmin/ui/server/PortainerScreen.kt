@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,8 +66,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.portainer.ContainerAction
+import com.quickserveradmin.portainer.ContainerExecSession
 import com.quickserveradmin.portainer.ContainerState
 import com.quickserveradmin.portainer.DockerContainer
 import com.quickserveradmin.portainer.PortainerClient
@@ -77,6 +83,7 @@ private sealed interface PortainerRoute {
     data object Environments : PortainerRoute
     data class Environment(val endpoint: PortainerEndpoint) : PortainerRoute
     data class Logs(val endpointId: Int, val container: DockerContainer) : PortainerRoute
+    data class Exec(val endpointId: Int, val container: DockerContainer) : PortainerRoute
 }
 
 private data class PendingConfirmation(val title: String, val message: String, val action: suspend () -> Unit, val success: String)
@@ -109,6 +116,7 @@ fun PortainerScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () 
                                 PortainerRoute.Environments -> shortcut.name
                                 is PortainerRoute.Environment -> route.endpoint.name
                                 is PortainerRoute.Logs -> route.container.name
+                                is PortainerRoute.Exec -> "${route.container.name} · terminal"
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -125,7 +133,16 @@ fun PortainerScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () 
                     IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
                 },
                 actions = {
-                    IconButton(onClick = { refreshTick++ }) { Icon(Icons.Default.Refresh, contentDescription = "Yenile") }
+                    if (route is PortainerRoute.Exec) {
+                        IconButton(onClick = { viewModel.changeFontSize(-1f) }) {
+                            Icon(Icons.Default.TextDecrease, contentDescription = "Yazıyı küçült")
+                        }
+                        IconButton(onClick = { viewModel.changeFontSize(1f) }) {
+                            Icon(Icons.Default.TextIncrease, contentDescription = "Yazıyı büyüt")
+                        }
+                    } else {
+                        IconButton(onClick = { refreshTick++ }) { Icon(Icons.Default.Refresh, contentDescription = "Yenile") }
+                    }
                     IconButton(onClick = onOpenWeb) { Icon(Icons.Default.Language, contentDescription = "Web arayüzünde aç") }
                 },
             )
@@ -144,10 +161,16 @@ fun PortainerScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () 
                             if (single) stack[stack.lastIndex] = PortainerRoute.Environment(endpoint)
                             else stack += PortainerRoute.Environment(endpoint)
                         }
-                        is PortainerRoute.Environment -> EnvironmentView(portainer, route.endpoint, refreshTick, snackbar) {
-                            stack += PortainerRoute.Logs(route.endpoint.id, it)
-                        }
+                        is PortainerRoute.Environment -> EnvironmentView(
+                            portainer, route.endpoint, refreshTick, snackbar,
+                            onOpenLogs = { stack += PortainerRoute.Logs(route.endpoint.id, it) },
+                            onOpenTerminal = { stack += PortainerRoute.Exec(route.endpoint.id, it) },
+                        )
                         is PortainerRoute.Logs -> ContainerLogs(portainer, route.endpointId, route.container, refreshTick)
+                        is PortainerRoute.Exec -> {
+                            val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
+                            ContainerTerminal(portainer, route.endpointId, route.container, fontSize)
+                        }
                     }
                 }
             }
@@ -192,6 +215,7 @@ private fun EnvironmentView(
     refreshTick: Int,
     snackbar: SnackbarHostState,
     onOpenLogs: (DockerContainer) -> Unit,
+    onOpenTerminal: (DockerContainer) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var localTick by remember { mutableIntStateOf(0) }
@@ -228,6 +252,7 @@ private fun EnvironmentView(
                 endpointId = endpoint.id,
                 refreshKey = refreshTick + localTick,
                 onOpenLogs = onOpenLogs,
+                onOpenTerminal = onOpenTerminal,
                 onAction = { container, action ->
                     val label = when (action) {
                         ContainerAction.START -> "başlatıldı"
@@ -292,6 +317,7 @@ private fun ContainerList(
     endpointId: Int,
     refreshKey: Int,
     onOpenLogs: (DockerContainer) -> Unit,
+    onOpenTerminal: (DockerContainer) -> Unit,
     onAction: (DockerContainer, ContainerAction) -> Unit,
 ) {
     val (data, loading) = rememberPolling(endpointId, refreshKey, 5_000) { client.containers(endpointId) }
@@ -325,6 +351,11 @@ private fun ContainerList(
                         },
                         trailingContent = {
                             Row {
+                                if (container.state == ContainerState.RUNNING) {
+                                    IconButton(onClick = { onOpenTerminal(container) }) {
+                                        Icon(Icons.Default.Terminal, contentDescription = "Terminal")
+                                    }
+                                }
                                 if (container.state == ContainerState.RUNNING || container.state == ContainerState.RESTARTING) {
                                     IconButton(onClick = { onAction(container, ContainerAction.RESTART) }) {
                                         Icon(Icons.Default.RestartAlt, contentDescription = "Yeniden başlat")
@@ -423,6 +454,66 @@ private fun ContainerLogs(client: PortainerClient, endpointId: Int, container: D
         ) {
             items(lines.size) { index ->
                 Text(lines[index], color = Color(0xFFD4D4D4), fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContainerTerminal(client: PortainerClient, endpointId: Int, container: DockerContainer, fontSize: Float) {
+    val scope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<ContainerExecSession?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var starting by remember { mutableStateOf(false) }
+    var size by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    fun open(cols: Int, rows: Int) {
+        if (starting) return
+        starting = true
+        error = null
+        scope.launch {
+            val candidate = ContainerExecSession(client, endpointId, container.id, cols, rows, scope)
+            try {
+                candidate.start()
+                session = candidate
+            } catch (e: CancellationException) {
+                candidate.close()
+                throw e
+            } catch (e: Exception) {
+                candidate.close()
+                error = e.message ?: "Konteyner terminali açılamadı."
+            } finally {
+                starting = false
+            }
+        }
+    }
+
+    DisposableEffect(Unit) { onDispose { session?.close() } }
+
+    Box(Modifier.fillMaxSize()) {
+        TerminalView(
+            shell = session,
+            fontSize = fontSize,
+            onSizeChanged = { cols, rows ->
+                size = cols to rows
+                val current = session
+                if (current == null) open(cols, rows) else current.resize(cols, rows)
+            },
+            onRestart = {
+                session?.close()
+                session = null
+                size?.let { (cols, rows) -> open(cols, rows) }
+            },
+            closedMessage = "Konteyner oturumu kapandı",
+        )
+        if (starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        error?.let { message ->
+            Column(
+                Modifier.align(Alignment.Center).background(MaterialTheme.colorScheme.surface).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(message, textAlign = TextAlign.Center)
+                TextButton(onClick = { size?.let { (cols, rows) -> open(cols, rows) } }) { Text("Tekrar dene") }
             }
         }
     }

@@ -74,6 +74,19 @@ internal data class AuthResponse(val jwt: String)
 internal data class PortainerError(val message: String? = null, val details: String? = null)
 
 @Serializable
+internal data class ExecCreateRequest(
+    @SerialName("AttachStdin") val attachStdin: Boolean = true,
+    @SerialName("AttachStdout") val attachStdout: Boolean = true,
+    @SerialName("AttachStderr") val attachStderr: Boolean = true,
+    @SerialName("Tty") val tty: Boolean = true,
+    @SerialName("Cmd") val cmd: List<String>,
+    @SerialName("Env") val env: List<String> = listOf("TERM=xterm-256color"),
+)
+
+@Serializable
+internal data class ExecCreateResponse(@SerialName("Id") val id: String)
+
+@Serializable
 internal data class ContainerInspect(@SerialName("Config") val config: ContainerConfig = ContainerConfig())
 
 @Serializable

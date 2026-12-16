@@ -74,7 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.quickserveradmin.ssh.ShellSession
+import com.quickserveradmin.terminal.TerminalSession
 import com.quickserveradmin.terminal.Palette
 import com.quickserveradmin.terminal.TerminalKey
 import com.quickserveradmin.terminal.controlCharacter
@@ -85,6 +85,22 @@ private const val INPUT_SENTINEL = " "
 fun TerminalPane(viewModel: ServerViewModel) {
     val shell by viewModel.shell.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
+    TerminalView(
+        shell = shell,
+        fontSize = fontSize,
+        onSizeChanged = viewModel::onTerminalSize,
+        onRestart = viewModel::restartShell,
+    )
+}
+
+@Composable
+fun TerminalView(
+    shell: TerminalSession?,
+    fontSize: Float,
+    onSizeChanged: (Int, Int) -> Unit,
+    onRestart: () -> Unit,
+    closedMessage: String = "Oturum kapandı",
+) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var ctrlActive by remember { mutableStateOf(false) }
@@ -157,7 +173,7 @@ fun TerminalPane(viewModel: ServerViewModel) {
             }
             val cols = (constraints.maxWidth / cellSize.first).toInt().coerceAtLeast(20)
             val rows = (constraints.maxHeight / cellSize.second).coerceAtLeast(5)
-            LaunchedEffect(cols, rows) { viewModel.onTerminalSize(cols, rows) }
+            LaunchedEffect(cols, rows) { onSizeChanged(cols, rows) }
 
             val lineHeight = with(LocalDensity.current) { cellSize.second.toDp() }
             shell?.let { TerminalOutput(it, style, lineHeight, followOutput, onFollowChange = { f -> followOutput = f }) }
@@ -189,8 +205,8 @@ fun TerminalPane(viewModel: ServerViewModel) {
                     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Oturum kapandı", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                    TextButton(onClick = viewModel::restartShell) { Text("Yeni oturum") }
+                    Text(closedMessage, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
+                    TextButton(onClick = onRestart) { Text("Yeni oturum") }
                 }
             }
         }
@@ -228,7 +244,7 @@ fun TerminalPane(viewModel: ServerViewModel) {
 
 @Composable
 private fun TerminalOutput(
-    shell: ShellSession,
+    shell: TerminalSession,
     style: TextStyle,
     lineHeight: androidx.compose.ui.unit.Dp,
     followOutput: Boolean,
@@ -372,7 +388,7 @@ private fun HiddenInput(
 }
 
 @Composable
-private fun SelectTextDialog(shell: ShellSession, onDismiss: () -> Unit) {
+private fun SelectTextDialog(shell: TerminalSession, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val text = remember {

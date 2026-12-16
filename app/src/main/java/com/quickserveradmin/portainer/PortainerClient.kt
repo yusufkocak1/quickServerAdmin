@@ -10,6 +10,8 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -23,17 +25,17 @@ class PortainerClient(
 ) {
     private val base = baseUrl.trim().trimEnd('/') + "/"
     private val useApiKey = username.isBlank()
-    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
 
     @Volatile
     private var jwt: String? = null
 
-    private val http = HttpClients.build(allowInsecureTls, base.toHttpUrlOrNull()?.host, useCookies = false) {
-        when {
-            useApiKey -> mapOf("X-API-Key" to secret)
-            jwt != null -> mapOf("Authorization" to "Bearer $jwt")
-            else -> emptyMap()
-        }
+    private val http = HttpClients.build(allowInsecureTls, base.toHttpUrlOrNull()?.host, useCookies = false, authHeaders = ::authHeaders)
+
+    private fun authHeaders(): Map<String, String> = when {
+        useApiKey -> mapOf("X-API-Key" to secret)
+        jwt != null -> mapOf("Authorization" to "Bearer $jwt")
+        else -> emptyMap()
     }
 
     suspend fun endpoints(): List<PortainerEndpoint> = get("api/endpoints")
@@ -73,6 +75,24 @@ class PortainerClient(
     suspend fun startStack(stack: PortainerStack) = send("api/stacks/${stack.id}/start?endpointId=${stack.endpointId}", EMPTY_BODY)
 
     suspend fun stopStack(stack: PortainerStack) = send("api/stacks/${stack.id}/stop?endpointId=${stack.endpointId}", EMPTY_BODY)
+
+    suspend fun createExec(endpointId: Int, containerId: String, command: List<String>): String = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(ExecCreateRequest.serializer(), ExecCreateRequest(cmd = command)).toRequestBody(JSON)
+        authorized { request("api/endpoints/$endpointId/docker/containers/$containerId/exec").post(body).build() }
+            .use { json.decodeFromString<ExecCreateResponse>(it.body?.string().orEmpty()).id }
+    }
+
+    suspend fun resizeExec(endpointId: Int, execId: String, cols: Int, rows: Int) {
+        send("api/endpoints/$endpointId/docker/exec/$execId/resize?h=$rows&w=$cols", EMPTY_BODY)
+    }
+
+    suspend fun openExecSocket(endpointId: Int, execId: String, listener: WebSocketListener): WebSocket = withContext(Dispatchers.IO) {
+        if (!useApiKey && jwt == null) login()
+        val request = request("api/websocket/exec?endpointId=$endpointId&id=$execId")
+            .apply { authHeaders().forEach { (name, value) -> header(name, value) } }
+            .build()
+        http.newWebSocket(request, listener)
+    }
 
     suspend fun logs(endpointId: Int, containerId: String, tail: Int = 500): String {
         val inspect = get<ContainerInspect>("api/endpoints/$endpointId/docker/containers/$containerId/json")

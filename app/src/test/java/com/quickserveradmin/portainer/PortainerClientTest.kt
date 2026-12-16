@@ -163,6 +163,43 @@ class PortainerClientTest {
     }
 
     @Test
+    fun opensInteractiveShellWithApiKey() = runBlocking { checkInteractiveShell(keyClient) }
+
+    @Test
+    fun opensInteractiveShellWithPassword() = runBlocking { checkInteractiveShell(passwordClient) }
+
+    private suspend fun checkInteractiveShell(client: PortainerClient) {
+        requirePortainer()
+        run {
+            val endpoint = client.endpoints().single { it.name == "local" }.id
+            val container = client.containers(endpoint).single { it.name == "webapp-web-1" }
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+            val session = ContainerExecSession(client, endpoint, container.id, 100, 30, scope)
+            session.start()
+            fun screen() = session.snapshot.value.let { it.scrollback + it.screen }.joinToString("\n") { it.text.trimEnd() }
+            suspend fun waitFor(text: String) {
+                val deadline = System.currentTimeMillis() + 10_000
+                while (!screen().contains(text) && System.currentTimeMillis() < deadline) delay(100)
+                assertTrue(screen(), screen().contains(text))
+            }
+            session.send("echo merhaba-\$((6*7)) çalışıyor\r")
+            waitFor("merhaba-42 çalışıyor")
+            session.send("stty size; cat /etc/os-release | head -1\r")
+            waitFor("30 100")
+            waitFor("Alpine")
+            session.resize(80, 20)
+            delay(500)
+            session.send("stty size\r")
+            waitFor("20 80")
+            session.send("exit\r")
+            val deadline = System.currentTimeMillis() + 10_000
+            while (!session.closed.value && System.currentTimeMillis() < deadline) delay(100)
+            assertTrue(session.closed.value)
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
+    }
+
+    @Test
     fun usesConscryptLikeAndroid() {
         assertEquals("Conscrypt", javax.net.ssl.SSLContext.getInstance("TLS").provider.name)
     }
