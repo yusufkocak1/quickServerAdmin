@@ -18,4 +18,5 @@ data class Server(
     val privateKey: String = "",
     val passphrase: String = "",
     val hostKeyFingerprint: String? = null,
+    val shortcuts: List<Shortcut> = emptyList(),
 )

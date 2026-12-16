@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.jcraft.jsch.Session
 import com.quickserveradmin.QsaApplication
 import com.quickserveradmin.data.Server
+import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.ssh.HostKeyMismatchException
+import com.quickserveradmin.ssh.PortForwarder
 import com.quickserveradmin.ssh.SftpBrowser
 import com.quickserveradmin.ssh.ShellSession
 import com.quickserveradmin.ssh.SshConnector
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
 
 sealed interface ConnectionState {
@@ -34,6 +37,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     private val repository = (application as QsaApplication).serverRepository
     private val shellMutex = Mutex()
     private var session: Session? = null
+    private var forwarder: PortForwarder? = null
     private var terminalSize: Pair<Int, Int>? = null
 
     val server: StateFlow<Server?> = repository.servers
@@ -67,6 +71,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
             try {
                 val connection = SshConnector.connect(target)
                 session = connection.session
+                forwarder = PortForwarder(connection.session)
                 if (target.hostKeyFingerprint == null) {
                     repository.save(target.copy(hostKeyFingerprint = connection.hostKeyFingerprint))
                 }
@@ -113,6 +118,35 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         }
     }
 
+    fun saveShortcut(shortcut: Shortcut) {
+        viewModelScope.launch {
+            val current = repository.find(serverId) ?: return@launch
+            val shortcuts = if (current.shortcuts.any { it.id == shortcut.id }) {
+                current.shortcuts.map { if (it.id == shortcut.id) shortcut else it }
+            } else {
+                current.shortcuts + shortcut
+            }
+            repository.save(current.copy(shortcuts = shortcuts))
+        }
+    }
+
+    fun deleteShortcut(id: String) {
+        viewModelScope.launch {
+            val current = repository.find(serverId) ?: return@launch
+            repository.save(current.copy(shortcuts = current.shortcuts.filterNot { it.id == id }))
+        }
+    }
+
+    suspend fun resolveShortcutUrl(shortcut: Shortcut): Result<String> = withContext(Dispatchers.IO) {
+        if (!shortcut.useTunnel) return@withContext Result.success(shortcut.url.trim())
+        val activeForwarder = forwarder
+        if (activeForwarder == null || session?.isConnected != true) {
+            return@withContext Result.failure(IllegalStateException("SSH tüneli için önce sunucuya bağlanılmalı."))
+        }
+        runCatching { activeForwarder.localUrlFor(shortcut.url, PortForwarder.stablePortFor(shortcut.id)) }
+            .recoverCatching { throw IllegalStateException("Tünel açılamadı: ${SshConnector.describe(it)}") }
+    }
+
     fun changeFontSize(delta: Float) {
         fontSize.value = (fontSize.value + delta).coerceIn(8f, 24f)
     }
@@ -139,6 +173,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         _shell.value = null
         _files.value?.close()
         _files.value = null
+        forwarder = null
         session?.disconnect()
         session = null
     }

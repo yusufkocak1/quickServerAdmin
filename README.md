@@ -10,6 +10,8 @@ VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
 - **Sunucu anahtarı doğrulama**: İlk bağlantıda sunucunun SHA256 parmak izi kaydedilir, sonradan değişirse bağlantı reddedilir.
 - **SSH Terminal**: xterm-256color uyumlu terminal emülatörü (renkler, alternatif ekran, `htop`, `nano`, `vim` vb.), ESC/TAB/CTRL/ALT/ok tuşları çubuğu, yapıştırma, yazı boyutu ayarı, kaydırma geçmişi.
 - **SFTP**: Klasörlerde gezinme, dosya indirme/yükleme (ilerleme ve iptal), klasör oluşturma, yeniden adlandırma, silme.
+- **Anahtar oluşturma**: Uygulama içinde ed25519 anahtar üretir, sunucuya eklenecek komutu kopyala/paylaş ile verir.
+- **Uygulama kısayolları**: Portainer, Jenkins, Grafana, Uptime Kuma, Nginx Proxy Manager veya herhangi bir web paneli için kısayol. Uygulama içi tarayıcıda açılır, kaydedilen bilgilerle otomatik giriş yapar. Dışarıya kapalı paneller SSH tüneli üzerinden açılabilir.
 
 ## Derleme
 
@@ -29,6 +31,3 @@ Her push'ta GitHub Actions debug APK'yı derleyip `app-debug` artifact'ı olarak
 SSH entegrasyon testleri sadece şu ortam değişkenleri verildiğinde çalışır (aksi halde atlanır):
 `QSA_TEST_SSH_PORT`, `QSA_TEST_SSH_FINGERPRINT`, `QSA_TEST_SSH_KEYS` (127.0.0.1 üzerinde `qsatest` kullanıcısı ile).
 
-## Yol haritası
-
-- Sunucuda çalışan uygulamalara (Portainer, Jenkins, Docker Hub vb.) kısayol / hızlı giriş sekmesi

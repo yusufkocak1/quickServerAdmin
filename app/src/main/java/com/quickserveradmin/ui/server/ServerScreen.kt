@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Terminal
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,10 +46,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.quickserveradmin.data.Shortcut
 
 enum class ServerTab(val label: String, val icon: ImageVector) {
     TERMINAL("Terminal", Icons.Default.Terminal),
     FILES("Dosyalar", Icons.Default.Folder),
+    APPS("Uygulamalar", Icons.Default.Apps),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +65,12 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     val server by viewModel.server.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ServerTab.TERMINAL) }
+    var openShortcut by remember { mutableStateOf<Shortcut?>(null) }
+
+    openShortcut?.let { shortcut ->
+        ShortcutBrowser(viewModel = viewModel, shortcut = shortcut, onClose = { openShortcut = null })
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -109,7 +119,9 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (val state = connection) {
+            if (tab == ServerTab.APPS) {
+                ShortcutsPane(viewModel, server, connection, onOpen = { openShortcut = it })
+            } else when (val state = connection) {
                 is ConnectionState.Connecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -117,6 +129,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                 is ConnectionState.Connected -> when (tab) {
                     ServerTab.TERMINAL -> TerminalPane(viewModel)
                     ServerTab.FILES -> FilesPane(viewModel)
+                    ServerTab.APPS -> Unit
                 }
             }
         }

@@ -127,6 +127,38 @@ class SshIntegrationTest {
     }
 
     @Test
+    fun tunnelReachesServiceBoundToServerLocalhost() {
+        val http = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        kotlin.concurrent.thread(isDaemon = true) {
+            runCatching {
+                while (true) {
+                    http.accept().use { socket ->
+                        val requestLine = socket.getInputStream().bufferedReader().readLine().orEmpty()
+                        val query = requestLine.split(" ").getOrNull(1)?.substringAfter('?', "").orEmpty()
+                        val body = "panel:$query"
+                        socket.getOutputStream().write(
+                            "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray(),
+                        )
+                    }
+                }
+            }
+        }
+        val session = SshConnector.connect(passwordServer).session
+        try {
+            val forwarder = PortForwarder(session)
+            val preferred = PortForwarder.stablePortFor("shortcut-1")
+            val url = forwarder.localUrlFor("http://localhost:${http.localPort}/panel?x=1#top", preferred)
+            assertEquals("http://127.0.0.1:$preferred/panel?x=1#top", url)
+            assertEquals(url, forwarder.localUrlFor("http://localhost:${http.localPort}/panel?x=1#top", preferred))
+            val body = java.net.URL(url).openStream().use { it.readBytes().toString(Charsets.UTF_8) }
+            assertEquals("panel:x=1", body)
+        } finally {
+            session.disconnect()
+            http.close()
+        }
+    }
+
+    @Test
     fun rsaPemKeyLogsIn() {
         val server = passwordServer.copy(
             authType = AuthType.PRIVATE_KEY,
