@@ -26,6 +26,8 @@ import com.quickserveradmin.ui.settings.SettingsEntry
 import com.quickserveradmin.ui.settings.SnippetsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Palette
+import com.quickserveradmin.ui.settings.ThemeScreen
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -74,9 +76,13 @@ private fun AppNavigation(repository: ServerRepository) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 entries = listOf(
+                    SettingsEntry("Tema", "Canlı, Material You veya Kurumsal", Icons.Default.Palette) { navController.navigate("theme") },
                     SettingsEntry("Hazır komutlar", "Terminalde tek dokunuşla çalıştır", Icons.Default.Bolt) { navController.navigate("snippets") },
                 ),
             )
+        }
+        composable("theme") {
+            ThemeScreen(preferences = (LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication).preferences, onBack = { navController.popBackStack() })
         }
         composable("snippets") {
             SnippetsScreen(repository = snippetRepository, onBack = { navController.popBackStack() })

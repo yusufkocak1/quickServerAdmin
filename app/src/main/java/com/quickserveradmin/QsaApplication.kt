@@ -21,6 +21,8 @@ class QsaApplication : Application() {
 
     val snippets by lazy { SnippetRepository(this) }
 
+    val preferences by lazy { com.quickserveradmin.data.AppPreferences(this) }
+
     val connections by lazy { ConnectionRegistry(this) }
 
     override fun onCreate() {
