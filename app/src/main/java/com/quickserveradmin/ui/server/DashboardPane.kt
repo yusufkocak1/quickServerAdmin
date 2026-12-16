@@ -48,6 +48,15 @@ import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.ssh.ServerStats
 import com.quickserveradmin.ui.components.AppCard
+import com.quickserveradmin.ui.components.HeroCard
+import com.quickserveradmin.ui.components.RingGauge
+import com.quickserveradmin.ui.theme.AppStyle
+import com.quickserveradmin.ui.theme.LocalAppStyle
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import com.quickserveradmin.ui.components.IconBadge
 import com.quickserveradmin.ui.components.SectionHeader
 import com.quickserveradmin.ui.components.StatusPill
@@ -218,6 +227,110 @@ fun DashboardContent(
 
 @Composable
 private fun StatusCard(
+    server: Server?,
+    connection: ConnectionState,
+    reachabilityMillis: Long?,
+    reachabilityChecked: Boolean,
+    stats: Result<ServerStats>?,
+    onConnect: () -> Unit,
+    onTrust: (String) -> Unit,
+) {
+    if (LocalAppStyle.current == AppStyle.CORPORATE) {
+        CorporateStatusCard(server, connection, reachabilityMillis, reachabilityChecked, stats, onConnect, onTrust)
+        return
+    }
+    val vivid = LocalAppStyle.current == AppStyle.VIVID
+    HeroCard(Modifier.fillMaxWidth()) {
+        val current = stats?.getOrNull()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(current?.hostname?.ifBlank { null } ?: server?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    current?.os ?: "${server?.username}@${server?.host}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalContentColor.current.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val pillText = when {
+                !reachabilityChecked -> "Kontrol ediliyor"
+                reachabilityMillis != null -> "Çevrimiçi · $reachabilityMillis ms"
+                else -> "Erişilemiyor"
+            }
+            val pillTone = when {
+                !reachabilityChecked -> Tone.NEUTRAL
+                reachabilityMillis != null -> Tone.SUCCESS
+                else -> Tone.DANGER
+            }
+            if (vivid) {
+                Surface(color = Color.White.copy(alpha = 0.18f), contentColor = Color.White, shape = CircleShape) {
+                    Text(pillText, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            } else {
+                StatusPill(pillText, pillTone)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        when (connection) {
+            is ConnectionState.Connected -> when {
+                current != null -> {
+                    val arc = if (vivid) Color.White else MaterialTheme.colorScheme.primary
+                    val track = if (vivid) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                    val context = LocalContext.current
+                    fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        RingGauge((current.load1 / current.cpus.coerceAtLeast(1)).toFloat(), "CPU", "%.2f yük".format(current.load1), color = arc, trackColor = track)
+                        if (current.memTotal > 0) RingGauge(current.memUsed.toFloat() / current.memTotal, "Bellek", size(current.memTotal), color = arc, trackColor = track)
+                        if (current.diskTotal > 0) RingGauge(current.diskUsed.toFloat() / current.diskTotal, "Disk", size(current.diskTotal), color = arc, trackColor = track)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row {
+                        Text("Açık: ${formatUptime(current.uptimeSeconds)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                        current.dockerRunning?.let { Text("Docker: $it konteyner", style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+                stats != null -> Text("Kaynak bilgisi alınamadı: ${stats.exceptionOrNull()?.message}", style = MaterialTheme.typography.bodySmall)
+                else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                    Text("  Kaynak bilgisi alınıyor…", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            ConnectionState.Connecting -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                Text("  Bağlanıyor…", style = MaterialTheme.typography.bodyMedium)
+            }
+            ConnectionState.Idle -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "CPU, bellek ve disk kullanımını görmek için bağlan.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onConnect,
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
+                ) { Text("Bağlan") }
+            }
+            is ConnectionState.Failed -> {
+                Text(connection.message, style = MaterialTheme.typography.bodyMedium)
+                connection.newFingerprint?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    OutlinedButton(onClick = { onTrust(it) }) { Text("Yeni anahtara güven") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onConnect,
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
+                ) { Text("Tekrar dene") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorporateStatusCard(
     server: Server?,
     connection: ConnectionState,
     reachabilityMillis: Long?,

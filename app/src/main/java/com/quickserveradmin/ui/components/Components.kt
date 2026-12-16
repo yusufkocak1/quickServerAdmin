@@ -32,6 +32,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quickserveradmin.ui.theme.LocalStatusColors
+import com.quickserveradmin.ui.theme.AppStyle
+import com.quickserveradmin.ui.theme.LocalAppStyle
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 enum class Tone { SUCCESS, WARNING, DANGER, NEUTRAL, INFO }
 
@@ -54,16 +65,76 @@ fun AppCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val style = LocalAppStyle.current
+    val colors = CardDefaults.cardColors(
+        containerColor = when (style) {
+            AppStyle.MATERIAL_YOU -> MaterialTheme.colorScheme.surfaceContainerLow
+            else -> MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+    )
+    val border = if (style == AppStyle.CORPORATE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+    val elevation = CardDefaults.cardElevation(defaultElevation = if (style == AppStyle.VIVID) 1.dp else 0.dp)
     if (onClick != null) {
-        Card(onClick = onClick, modifier = modifier, colors = colors, border = border, shape = MaterialTheme.shapes.large) {
+        Card(onClick = onClick, modifier = modifier, colors = colors, border = border, elevation = elevation, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(contentPadding), content = content)
         }
     } else {
-        Card(modifier = modifier, colors = colors, border = border, shape = MaterialTheme.shapes.large) {
+        Card(modifier = modifier, colors = colors, border = border, elevation = elevation, shape = MaterialTheme.shapes.large) {
             Column(Modifier.padding(contentPadding), content = content)
         }
+    }
+}
+
+@Composable
+fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val style = LocalAppStyle.current
+    val scheme = MaterialTheme.colorScheme
+    val background = when (style) {
+        AppStyle.VIVID -> Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFDB2777)))
+        AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(scheme.primaryContainer, scheme.secondaryContainer))
+        AppStyle.CORPORATE -> Brush.linearGradient(listOf(scheme.surfaceContainerLowest, scheme.surfaceContainerLowest))
+    }
+    val contentColor = when (style) {
+        AppStyle.VIVID -> Color.White
+        AppStyle.MATERIAL_YOU -> scheme.onPrimaryContainer
+        AppStyle.CORPORATE -> scheme.onSurface
+    }
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(background)
+            .then(if (style == AppStyle.CORPORATE) Modifier.border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large) else Modifier),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            Column(Modifier.padding(20.dp), content = content)
+        }
+    }
+}
+
+@Composable
+fun RingGauge(
+    fraction: Float,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    size: Dp = 84.dp,
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = Stroke(width = this.size.minDimension * 0.11f, cap = StrokeCap.Round)
+                val inset = stroke.width / 2
+                val arcSize = Size(this.size.width - stroke.width, this.size.height - stroke.width)
+                drawArc(trackColor, startAngle = 135f, sweepAngle = 270f, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = stroke)
+                drawArc(color, startAngle = 135f, sweepAngle = 270f * clamped, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = stroke)
+            }
+            Text("${(clamped * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Text(value, style = MaterialTheme.typography.labelSmall, color = LocalContentColor.current.copy(alpha = 0.7f))
     }
 }
 
@@ -107,11 +178,22 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composa
 
 @Composable
 fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 40.dp) {
+    val style = LocalAppStyle.current
+    val background = when (style) {
+        AppStyle.VIVID -> Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.75f)))
+        AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondaryContainer))
+        AppStyle.CORPORATE -> Brush.linearGradient(listOf(tint.copy(alpha = 0.10f), tint.copy(alpha = 0.10f)))
+    }
+    val iconTint = when (style) {
+        AppStyle.VIVID -> Color.White
+        AppStyle.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
+        AppStyle.CORPORATE -> tint
+    }
     Box(
-        modifier.size(size).clip(MaterialTheme.shapes.medium).background(tint.copy(alpha = 0.10f)),
+        modifier.size(size).clip(if (style == AppStyle.CORPORATE) MaterialTheme.shapes.medium else MaterialTheme.shapes.small).background(background),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(size * 0.55f))
     }
 }
 
@@ -119,11 +201,22 @@ fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = Ma
 fun InitialsBadge(text: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     val initials = text.split(' ', '-', '_', '.').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
         .ifEmpty { "?" }
+    val style = LocalAppStyle.current
+    val palette = listOf(Color(0xFF4F46E5), Color(0xFF0EA5E9), Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFDB2777), Color(0xFF7C3AED))
+    val accent = palette[Math.floorMod(text.hashCode(), palette.size)]
+    val background = when (style) {
+        AppStyle.VIVID -> Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.7f)))
+        else -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primaryContainer))
+    }
     Box(
-        modifier.size(size).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.primaryContainer),
+        modifier.size(size).clip(if (style == AppStyle.CORPORATE) MaterialTheme.shapes.medium else CircleShape).background(background),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(
+            initials,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (style == AppStyle.VIVID) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+        )
     }
 }
 

@@ -93,12 +93,121 @@ private val DarkStatus = StatusColors(
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
+enum class AppStyle(val label: String, val description: String) {
+    VIVID("Canlı", "Renkli kartlar, gradyan başlıklar ve halka göstergeler"),
+    MATERIAL_YOU("Material You", "Duvar kağıdına uyumlu renkler, yumuşak dolgulu kartlar"),
+    CORPORATE("Kurumsal", "Sade lacivert, çerçeveli kartlar"),
+}
+
+val LocalAppStyle = staticCompositionLocalOf { AppStyle.VIVID }
+
+private val VividLight = lightColorScheme(
+    primary = Color(0xFF4F46E5),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE6E5FD),
+    onPrimaryContainer = Color(0xFF1E1A6B),
+    secondary = Color(0xFF7C3AED),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEFE7FD),
+    onSecondaryContainer = Color(0xFF2E1065),
+    tertiary = Color(0xFF0EA5E9),
+    background = Color(0xFFF4F5FA),
+    onBackground = Color(0xFF111427),
+    surface = Color(0xFFF4F5FA),
+    onSurface = Color(0xFF111427),
+    surfaceVariant = Color(0xFFE7E8F2),
+    onSurfaceVariant = Color(0xFF5B5F78),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFBFBFE),
+    surfaceContainer = Color(0xFFEEEFF7),
+    surfaceContainerHigh = Color(0xFFE8E9F3),
+    surfaceContainerHighest = Color(0xFFE1E3EF),
+    outline = Color(0xFF8B8FA8),
+    outlineVariant = Color(0xFFDCDEEA),
+    error = Color(0xFFDC2626),
+    errorContainer = Color(0xFFFDE4E4),
+    onErrorContainer = Color(0xFF5F1010),
+)
+
+private val VividDark = darkColorScheme(
+    primary = Color(0xFF9B97FF),
+    onPrimary = Color(0xFF15124D),
+    primaryContainer = Color(0xFF2D2A7A),
+    onPrimaryContainer = Color(0xFFE6E5FD),
+    secondary = Color(0xFFC4A5FF),
+    onSecondary = Color(0xFF2E1065),
+    secondaryContainer = Color(0xFF3B2470),
+    onSecondaryContainer = Color(0xFFEFE7FD),
+    tertiary = Color(0xFF67CFF7),
+    background = Color(0xFF0B0D17),
+    onBackground = Color(0xFFE7E8F5),
+    surface = Color(0xFF0B0D17),
+    onSurface = Color(0xFFE7E8F5),
+    surfaceVariant = Color(0xFF22263A),
+    onSurfaceVariant = Color(0xFFA5A9C4),
+    surfaceContainerLowest = Color(0xFF151827),
+    surfaceContainerLow = Color(0xFF171A2A),
+    surfaceContainer = Color(0xFF1B1F31),
+    surfaceContainerHigh = Color(0xFF22263A),
+    surfaceContainerHighest = Color(0xFF2A2F45),
+    outline = Color(0xFF6E7391),
+    outlineVariant = Color(0xFF2A2E44),
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF5A1D1D),
+    onErrorContainer = Color(0xFFFDE4E4),
+)
+
+private val YouLight = lightColorScheme(
+    primary = Color(0xFF00687A),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFACEDFF),
+    onPrimaryContainer = Color(0xFF001F26),
+    secondary = Color(0xFF4B6268),
+    secondaryContainer = Color(0xFFCEE7EE),
+    onSecondaryContainer = Color(0xFF061F24),
+    tertiary = Color(0xFF565D7E),
+    background = Color(0xFFF5FAFC),
+    surface = Color(0xFFF5FAFC),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFEFF4F6),
+    surfaceContainer = Color(0xFFE9EFF0),
+    surfaceContainerHigh = Color(0xFFE3E9EB),
+    surfaceContainerHighest = Color(0xFFDEE3E5),
+    outlineVariant = Color(0xFFBFC8CB),
+)
+
+private val YouDark = darkColorScheme(
+    primary = Color(0xFF54D7F3),
+    onPrimary = Color(0xFF003640),
+    primaryContainer = Color(0xFF004E5C),
+    onPrimaryContainer = Color(0xFFACEDFF),
+    secondary = Color(0xFFB2CBD2),
+    secondaryContainer = Color(0xFF344A50),
+    onSecondaryContainer = Color(0xFFCEE7EE),
+    background = Color(0xFF0E1416),
+    surface = Color(0xFF0E1416),
+    surfaceContainerLowest = Color(0xFF090F11),
+    surfaceContainerLow = Color(0xFF171D1E),
+    surfaceContainer = Color(0xFF1B2122),
+    surfaceContainerHigh = Color(0xFF252B2D),
+    surfaceContainerHighest = Color(0xFF303638),
+    outlineVariant = Color(0xFF3F484B),
+)
+
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
     large = RoundedCornerShape(16.dp),
     extraLarge = RoundedCornerShape(24.dp),
+)
+
+private val RoundedShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 private val Base = Typography()
@@ -114,13 +223,33 @@ private val AppTypography = Typography(
 )
 
 @Composable
-fun QsaTheme(darkOverride: Boolean? = null, content: @Composable () -> Unit) {
+fun QsaTheme(
+    style: AppStyle = AppStyle.VIVID,
+    darkOverride: Boolean? = null,
+    useDynamicColor: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val dark = darkOverride ?: isSystemInDarkTheme()
-    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatus else LightStatus) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val colors = when (style) {
+        AppStyle.CORPORATE -> if (dark) DarkColors else LightColors
+        AppStyle.VIVID -> if (dark) VividDark else VividLight
+        AppStyle.MATERIAL_YOU -> when {
+            useDynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ->
+                if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
+            dark -> YouDark
+            else -> YouLight
+        }
+    }
+    val shapes = if (style == AppStyle.CORPORATE) AppShapes else RoundedShapes
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalStatusColors provides if (dark) DarkStatus else LightStatus,
+        LocalAppStyle provides style,
+    ) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
+            colorScheme = colors,
             typography = AppTypography,
-            shapes = AppShapes,
+            shapes = shapes,
             content = content,
         )
     }

@@ -24,6 +24,7 @@ import com.quickserveradmin.ui.server.DashboardTool
 import com.quickserveradmin.ui.servers.ServerHealth
 import com.quickserveradmin.ui.servers.ServerListContent
 import com.quickserveradmin.ui.theme.QsaTheme
+import com.quickserveradmin.ui.theme.AppStyle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,14 +53,55 @@ class ScreenshotTest {
         Server(id = "3", name = "Yedek sunucu", host = "10.0.0.5", username = "admin"),
     )
 
-    private fun capture(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun capture(name: String, dark: Boolean = false, style: AppStyle = AppStyle.VIVID, content: @Composable () -> Unit) {
         compose.setContent {
-            QsaTheme(darkOverride = dark) {
+            QsaTheme(style = style, darkOverride = dark, useDynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.background) { content() }
             }
         }
         compose.onRoot().captureRoboImage("${System.getProperty("roborazzi.output.dir")}/$name.png")
     }
+
+    private val health = mapOf(
+        "1" to ServerHealth("Çevrimiçi", Tone.SUCCESS),
+        "2" to ServerHealth("Disk %92", Tone.WARNING),
+        "3" to ServerHealth("Erişilemiyor", Tone.DANGER),
+    )
+
+    private fun styleSet(style: AppStyle, prefix: String) {
+        capture("${prefix}_1_list", style = style) {
+            ServerListContent(servers, health, {}, {}, {}, {}, {})
+        }
+        capture("${prefix}_2_dashboard", style = style) { DashboardSample() }
+        capture("${prefix}_3_dashboard_dark", dark = true, style = style) { DashboardSample() }
+    }
+
+    @Test
+    fun styleVividList() = capture("style_vivid_1_list", style = AppStyle.VIVID) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun styleVividDashboard() = capture("style_vivid_2_dashboard", style = AppStyle.VIVID) { DashboardSample() }
+
+    @Test
+    fun styleVividDark() = capture("style_vivid_3_dashboard_dark", dark = true, style = AppStyle.VIVID) { DashboardSample() }
+
+    @Test
+    fun styleYouList() = capture("style_you_1_list", style = AppStyle.MATERIAL_YOU) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun styleYouDashboard() = capture("style_you_2_dashboard", style = AppStyle.MATERIAL_YOU) { DashboardSample() }
+
+    @Test
+    fun styleYouDark() = capture("style_you_3_dashboard_dark", dark = true, style = AppStyle.MATERIAL_YOU) { DashboardSample() }
+
+    @Test
+    fun styleCorporateList() = capture("style_corporate_1_list", style = AppStyle.CORPORATE) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun styleCorporateDashboard() = capture("style_corporate_2_dashboard", style = AppStyle.CORPORATE) { DashboardSample() }
+
+    @Test
+    fun styleCorporateDark() = capture("style_corporate_3_dashboard_dark", dark = true, style = AppStyle.CORPORATE) { DashboardSample() }
 
     @Test
     fun serverList() = capture("01_server_list") {

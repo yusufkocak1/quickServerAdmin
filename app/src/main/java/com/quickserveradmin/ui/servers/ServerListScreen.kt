@@ -51,6 +51,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.ServerRepository
 import com.quickserveradmin.ui.components.AppCard
+import com.quickserveradmin.ui.components.HeroCard
+import com.quickserveradmin.ui.theme.AppStyle
+import com.quickserveradmin.ui.theme.LocalAppStyle
+import androidx.compose.material3.LocalContentColor
 import com.quickserveradmin.ui.components.EmptyState
 import com.quickserveradmin.ui.components.InitialsBadge
 import com.quickserveradmin.ui.components.SectionHeader
@@ -96,6 +100,7 @@ fun ServerListContent(
 ) {
     var pendingDelete by remember { mutableStateOf<Server?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val appStyle = LocalAppStyle.current
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -132,7 +137,12 @@ fun ServerListContent(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item { SectionHeader("${servers.size} sunucu") }
+                if (appStyle != AppStyle.CORPORATE) {
+                    item { SummaryHero(servers.size, health) }
+                    item { SectionHeader("Sunucular") }
+                } else {
+                    item { SectionHeader("${servers.size} sunucu") }
+                }
                 items(servers, key = { it.id }) { server ->
                     ServerCard(
                         server = server,
@@ -214,5 +224,26 @@ private fun ServerCard(server: Server, health: ServerHealth?, onClick: () -> Uni
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SummaryHero(total: Int, health: Map<String, ServerHealth>) {
+    HeroCard(Modifier.fillMaxWidth()) {
+        Text("Genel durum", style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current.copy(alpha = 0.8f))
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth()) {
+            SummaryNumber("$total", "Sunucu", Modifier.weight(1f))
+            SummaryNumber("${health.values.count { it.tone == Tone.SUCCESS }}", "Çevrimiçi", Modifier.weight(1f))
+            SummaryNumber("${health.values.count { it.tone == Tone.WARNING || it.tone == Tone.DANGER }}", "Uyarı", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SummaryNumber(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current.copy(alpha = 0.8f))
     }
 }
