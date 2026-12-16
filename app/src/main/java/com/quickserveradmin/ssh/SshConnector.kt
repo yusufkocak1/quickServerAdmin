@@ -66,8 +66,12 @@ object SshConnector {
             root is ConnectException || root is NoRouteToHostException -> "Sunucuya bağlanılamadı."
             root is SocketTimeoutException -> "Bağlantı zaman aşımına uğradı."
             error.message?.contains("Auth fail", ignoreCase = true) == true ||
+                error.message?.contains("Auth cancel", ignoreCase = true) == true ||
                 error.message?.contains("Too many authentication failures", ignoreCase = true) == true ->
-                "Kimlik doğrulama başarısız."
+                "Kimlik doğrulama başarısız. Sunucu parolayı veya anahtarı kabul etmedi.\n\n" +
+                    "• Parolayı ve kullanıcı adını kontrol edin (başta/sonda boşluk olmasın).\n" +
+                    "• root ile giriyorsanız sunucu root'a parolayla girişi kapatmış olabilir " +
+                    "(sshd_config: PermitRootLogin prohibit-password)."
             error.message?.contains("invalid privatekey", ignoreCase = true) == true -> "Özel anahtar okunamadı."
             else -> error.message ?: error.javaClass.simpleName
         }

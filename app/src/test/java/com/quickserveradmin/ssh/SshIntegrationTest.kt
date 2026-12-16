@@ -47,7 +47,7 @@ class SshIntegrationTest {
             SshConnector.connect(passwordServer.copy(password = "wrong"))
             fail()
         } catch (e: Exception) {
-            assertEquals("Kimlik doğrulama başarısız.", SshConnector.describe(e))
+            assertTrue(SshConnector.describe(e).startsWith("Kimlik doğrulama başarısız."))
         }
     }
 
