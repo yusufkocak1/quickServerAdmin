@@ -77,6 +77,15 @@ import com.quickserveradmin.portainer.DockerContainer
 import com.quickserveradmin.portainer.PortainerClient
 import com.quickserveradmin.portainer.PortainerEndpoint
 import com.quickserveradmin.portainer.StackOverview
+import com.quickserveradmin.portainer.PortainerStack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,6 +95,7 @@ private sealed interface PortainerRoute {
     data class Environment(val endpoint: PortainerEndpoint) : PortainerRoute
     data class Logs(val endpointId: Int, val container: DockerContainer) : PortainerRoute
     data class Exec(val endpointId: Int, val container: DockerContainer) : PortainerRoute
+    data class StackEditor(val stack: PortainerStack) : PortainerRoute
 }
 
 private data class PendingConfirmation(val title: String, val message: String, val action: suspend () -> Unit, val success: String)
@@ -119,6 +129,7 @@ fun PortainerScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () 
                                 is PortainerRoute.Environment -> route.endpoint.name
                                 is PortainerRoute.Logs -> route.container.name
                                 is PortainerRoute.Exec -> "${route.container.name} · terminal"
+                                is PortainerRoute.StackEditor -> "${route.stack.name} · compose"
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -167,8 +178,10 @@ fun PortainerScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () 
                             portainer, route.endpoint, refreshTick, snackbar,
                             onOpenLogs = { stack += PortainerRoute.Logs(route.endpoint.id, it) },
                             onOpenTerminal = { stack += PortainerRoute.Exec(route.endpoint.id, it) },
+                            onEditStack = { stack += PortainerRoute.StackEditor(it) },
                         )
                         is PortainerRoute.Logs -> ContainerLogs(portainer, route.endpointId, route.container, refreshTick)
+                        is PortainerRoute.StackEditor -> StackEditor(portainer, route.stack, snackbar, onDone = { stack.removeAt(stack.lastIndex) })
                         is PortainerRoute.Exec -> {
                             val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
                             ContainerTerminal(portainer, route.endpointId, route.container, fontSize)
@@ -218,8 +231,10 @@ private fun EnvironmentView(
     snackbar: SnackbarHostState,
     onOpenLogs: (DockerContainer) -> Unit,
     onOpenTerminal: (DockerContainer) -> Unit,
+    onEditStack: (PortainerStack) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
     var localTick by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var confirmation by remember { mutableStateOf<PendingConfirmation?>(null) }
@@ -230,7 +245,7 @@ private fun EnvironmentView(
         scope.launch {
             try {
                 action()
-                snackbar.showSnackbar(success)
+                if (success.isNotBlank()) snackbar.showSnackbar(success)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -246,6 +261,7 @@ private fun EnvironmentView(
         PrimaryTabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Konteynerler") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Stack'ler") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("İmajlar") })
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (tab == 0) {
@@ -277,11 +293,40 @@ private fun EnvironmentView(
                     }
                 },
             )
+        } else if (tab == 2) {
+            ImageList(
+                client = client,
+                endpointId = endpoint.id,
+                refreshKey = refreshTick + localTick,
+                onPrune = {
+                    confirmation = PendingConfirmation(
+                        title = "Kullanılmayan imajları temizle",
+                        message = "Hiçbir konteynerin (duranlar dahil) kullanmadığı tüm imajlar silinecek.",
+                        action = {
+                            val result = client.pruneUnusedImages(endpoint.id)
+                            snackbar.showSnackbar(
+                                "${result.deleted.orEmpty().size} kayıt silindi · " +
+                                    android.text.format.Formatter.formatShortFileSize(context, result.spaceReclaimed) + " boşaldı",
+                            )
+                        },
+                        success = "",
+                    )
+                },
+            )
         } else {
             StackList(
                 client = client,
                 endpointId = endpoint.id,
                 refreshKey = refreshTick + localTick,
+                onEdit = onEditStack,
+                onGitRedeploy = {
+                    confirmation = PendingConfirmation(
+                        title = it.name,
+                        message = "Git deposundaki son sürüm çekilip stack yeniden dağıtılsın mı?",
+                        action = { client.redeployGitStack(it, pullImage = true) },
+                        success = "${it.name} Git'ten güncelleniyor",
+                    )
+                },
                 onStart = { run("${it.name} başlatıldı") { client.startStack(endpoint.id, it) } },
                 onStop = {
                     confirmation = PendingConfirmation(
@@ -385,6 +430,8 @@ private fun StackList(
     client: PortainerClient,
     endpointId: Int,
     refreshKey: Int,
+    onEdit: (PortainerStack) -> Unit,
+    onGitRedeploy: (PortainerStack) -> Unit,
     onStart: (StackOverview) -> Unit,
     onStop: (StackOverview) -> Unit,
 ) {
@@ -409,10 +456,19 @@ private fun StackList(
                         Text("$state · $counts$origin", style = MaterialTheme.typography.bodySmall)
                     },
                     trailingContent = {
-                        if (stack.isActive) {
-                            IconButton(onClick = { onStop(stack) }) { Icon(Icons.Default.Stop, contentDescription = "Durdur") }
-                        } else {
-                            IconButton(onClick = { onStart(stack) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Başlat") }
+                        Row {
+                            stack.managed?.let { managed ->
+                                if (managed.isGit) {
+                                    IconButton(onClick = { onGitRedeploy(managed) }) { Icon(Icons.Default.Sync, contentDescription = "Git'ten güncelle") }
+                                } else {
+                                    IconButton(onClick = { onEdit(managed) }) { Icon(Icons.Default.Edit, contentDescription = "Compose düzenle") }
+                                }
+                            }
+                            if (stack.isActive) {
+                                IconButton(onClick = { onStop(stack) }) { Icon(Icons.Default.Stop, contentDescription = "Durdur") }
+                            } else {
+                                IconButton(onClick = { onStart(stack) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Başlat") }
+                            }
                         }
                     },
                 )
@@ -445,7 +501,7 @@ private fun ContainerLogs(client: PortainerClient, endpointId: Int, container: D
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Dot(stateColor(container.state))
             Spacer(Modifier.width(8.dp))
-            Text("Son 1000 satır", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            ContainerStatsLine(client, endpointId, container, Modifier.weight(1f))
             FilterChip(selected = live, onClick = { live = !live }, label = { Text("Canlı") })
         }
         if (loading && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -520,6 +576,160 @@ private fun ContainerTerminal(client: PortainerClient, endpointId: Int, containe
                 TextButton(onClick = { size?.let { (cols, rows) -> open(cols, rows) } }) { Text("Tekrar dene") }
             }
         }
+    }
+}
+
+@Composable
+private fun ContainerStatsLine(client: PortainerClient, endpointId: Int, container: DockerContainer, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val running = container.state == ContainerState.RUNNING
+    val (data, _) = rememberPolling(container.id to "stats", 0, 3_000) {
+        if (running) client.stats(endpointId, container.id) else null
+    }
+    val stats = data?.getOrNull()
+    Text(
+        when {
+            !running -> "Konteyner çalışmıyor"
+            stats == null -> "İstatistik alınıyor…"
+            else -> "CPU %.1f%% · RAM %s / %s · Ağ ↓%s ↑%s".format(
+                stats.cpuPercent,
+                android.text.format.Formatter.formatShortFileSize(context, stats.memoryUsed),
+                android.text.format.Formatter.formatShortFileSize(context, stats.memoryLimit),
+                android.text.format.Formatter.formatShortFileSize(context, stats.networkRx),
+                android.text.format.Formatter.formatShortFileSize(context, stats.networkTx),
+            )
+        },
+        style = MaterialTheme.typography.labelMedium,
+        modifier = modifier,
+        maxLines = 2,
+    )
+}
+
+@Composable
+private fun ImageList(client: PortainerClient, endpointId: Int, refreshKey: Int, onPrune: () -> Unit) {
+    val context = LocalContext.current
+    val (data, loading) = rememberPolling(endpointId to "images", refreshKey, 30_000) {
+        client.images(endpointId) to client.usedImageIds(endpointId)
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (loading && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        data?.exceptionOrNull()?.let { CenterMessage(it.message.orEmpty()); return }
+        val (images, used) = data?.getOrNull() ?: return
+        val unused = images.filter { it.id !in used }
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${images.size} imaj · ${android.text.format.Formatter.formatShortFileSize(context, images.sumOf { it.size })}", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${unused.size} kullanılmıyor · ${android.text.format.Formatter.formatShortFileSize(context, unused.sumOf { it.size })}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(onClick = onPrune, enabled = unused.isNotEmpty()) { Text("Temizle") }
+        }
+        HorizontalDivider()
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(images, key = { it.id }) { image ->
+                val inUse = image.id in used
+                ListItem(
+                    leadingContent = { Dot(if (inUse) RUNNING_COLOR else STOPPED_COLOR) },
+                    headlineContent = { Text(image.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Text(
+                            android.text.format.Formatter.formatShortFileSize(context, image.size) + if (inUse) " · kullanılıyor" else " · kullanılmıyor",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackEditor(client: PortainerClient, stack: PortainerStack, snackbar: SnackbarHostState, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var original by remember { mutableStateOf<String?>(null) }
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var askDeploy by remember { mutableStateOf(false) }
+    var pullImage by remember { mutableStateOf(false) }
+
+    LaunchedEffect(stack.id) {
+        runCatching { client.stackFile(stack) }
+            .onSuccess { original = it; text = it }
+            .onFailure { error = it.message }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        when {
+            error != null -> CenterMessage(error.orEmpty())
+            original == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (text != original) "Kaydedilmemiş değişiklikler var" else "docker-compose.yml",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(onClick = { askDeploy = true }, enabled = text != original && !saving) { Text("Kaydet ve dağıt") }
+                }
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                androidx.compose.foundation.text.BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .widthIn(min = 1600.dp)
+                        .padding(12.dp),
+                )
+            }
+        }
+    }
+
+    if (askDeploy) {
+        AlertDialog(
+            onDismissRequest = { askDeploy = false },
+            title = { Text("Stack yeniden dağıtılsın mı?") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("İmajları da güncelle (pull)", style = MaterialTheme.typography.bodyLarge)
+                        Text("Kapalıysa mevcut imajlarla yeniden başlatılır.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = pullImage, onCheckedChange = { pullImage = it })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDeploy = false
+                    saving = true
+                    scope.launch {
+                        try {
+                            client.updateStack(stack, text, pullImage)
+                            original = text
+                            snackbar.showSnackbar("${stack.name} dağıtılıyor")
+                            onDone()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            snackbar.showSnackbar(e.message ?: "Dağıtılamadı")
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }) { Text("Dağıt") }
+            },
+            dismissButton = { TextButton(onClick = { askDeploy = false }) { Text("Vazgeç") } },
+        )
     }
 }
 
