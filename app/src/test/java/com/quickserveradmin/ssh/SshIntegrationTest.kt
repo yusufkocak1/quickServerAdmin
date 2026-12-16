@@ -75,16 +75,7 @@ class SshIntegrationTest {
 
     @Test
     fun ed25519WorksWithBouncyCastleImplementationsUsedOnAndroid() {
-        val bcConfig = mapOf(
-            "xdh" to "com.jcraft.jsch.bc.XDH",
-            "keypairgen.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
-            "keypairgen_fromprivate.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
-            "ssh-ed25519" to "com.jcraft.jsch.bc.SignatureEd25519",
-            "ssh-ed448" to "com.jcraft.jsch.bc.SignatureEd448",
-        )
-        val previous = bcConfig.keys.associateWith { com.jcraft.jsch.JSch.getConfig(it) }
-        com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(bcConfig))
-        try {
+        withBouncyCastle {
             val server = passwordServer.copy(
                 authType = AuthType.PRIVATE_KEY,
                 password = "",
@@ -94,9 +85,45 @@ class SshIntegrationTest {
             val connection = SshConnector.connect(server)
             assertEquals("ssh-ed25519", connection.session.hostKey.type)
             connection.session.disconnect()
-        } finally {
-            com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(previous))
         }
+    }
+
+    @Test
+    fun generatedKeyLogsInAfterInstallCommand() {
+        withBouncyCastle {
+            val privateKey = SshKeys.generateEd25519()
+            val keyFile = File.createTempFile("qsa", "key").apply {
+                writeText(privateKey)
+                setReadable(false, false)
+                setReadable(true, true)
+            }
+            val check = ProcessBuilder("ssh-keygen", "-y", "-f", keyFile.path).redirectErrorStream(true).start()
+            val sshKeygenPublic = check.inputStream.bufferedReader().readText().trim()
+            assertEquals(sshKeygenPublic, 0, check.waitFor())
+            keyFile.delete()
+            val publicKey = SshKeys.publicKeyOf(privateKey)!!
+            assertEquals(sshKeygenPublic.split(" ")[1], publicKey.split(" ")[1])
+            assertTrue(publicKey.startsWith("ssh-ed25519 ") && publicKey.endsWith(" quickserveradmin"))
+
+            val admin = SshConnector.connect(passwordServer).session
+            val exec = admin.openChannel("exec") as com.jcraft.jsch.ChannelExec
+            exec.setCommand(SshKeys.installCommand(publicKey))
+            exec.connect(5_000)
+            while (!exec.isClosed) Thread.sleep(50)
+            assertEquals(0, exec.exitStatus)
+            admin.disconnect()
+
+            val server = passwordServer.copy(authType = AuthType.PRIVATE_KEY, password = "", privateKey = privateKey)
+            SshConnector.connect(server).session.disconnect()
+        }
+    }
+
+    @Test
+    fun publicKeyIsDerivedFromEncryptedKey() {
+        val privateKey = File(keysDir, "client_ed25519").readText()
+        val expected = File(keysDir, "client_ed25519.pub").readText().split(" ")[1]
+        assertEquals(null, SshKeys.publicKeyOf(privateKey, "wrong"))
+        assertEquals(expected, SshKeys.publicKeyOf(privateKey, "keypass")!!.split(" ")[1])
     }
 
     @Test
@@ -160,6 +187,23 @@ class SshIntegrationTest {
 
         browser.close()
         session.disconnect()
+    }
+
+    private fun withBouncyCastle(block: () -> Unit) {
+        val bcConfig = mapOf(
+            "xdh" to "com.jcraft.jsch.bc.XDH",
+            "keypairgen.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
+            "keypairgen_fromprivate.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
+            "ssh-ed25519" to "com.jcraft.jsch.bc.SignatureEd25519",
+            "ssh-ed448" to "com.jcraft.jsch.bc.SignatureEd448",
+        )
+        val previous = bcConfig.keys.associateWith { com.jcraft.jsch.JSch.getConfig(it) }
+        com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(bcConfig))
+        try {
+            block()
+        } finally {
+            com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(previous))
+        }
     }
 
     private fun awaitIdle(browser: SftpBrowser) {

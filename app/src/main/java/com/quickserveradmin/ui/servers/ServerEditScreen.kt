@@ -1,5 +1,6 @@
 package com.quickserveradmin.ui.servers
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +39,21 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,7 +62,10 @@ import androidx.compose.ui.unit.dp
 import com.quickserveradmin.data.AuthType
 import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.ssh.SshKeys
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +84,27 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
     var passphrase by rememberSaveable { mutableStateOf(existing?.passphrase.orEmpty()) }
     var fingerprint by rememberSaveable { mutableStateOf(existing?.hostKeyFingerprint) }
     var showSecret by remember { mutableStateOf(false) }
+    var generating by remember { mutableStateOf(false) }
+    var confirmOverwrite by remember { mutableStateOf(false) }
+    var generationError by remember { mutableStateOf<String?>(null) }
+
+    val publicKey by produceState<String?>(null, privateKey, passphrase) {
+        value = withContext(Dispatchers.Default) { SshKeys.publicKeyOf(privateKey, passphrase) }
+    }
+
+    fun generateKey() {
+        generating = true
+        generationError = null
+        scope.launch {
+            runCatching { withContext(Dispatchers.Default) { SshKeys.generateEd25519() } }
+                .onSuccess {
+                    privateKey = it
+                    passphrase = ""
+                }
+                .onFailure { generationError = "Anahtar oluşturulamadı: ${it.message}" }
+            generating = false
+        }
+    }
     var attempted by remember { mutableStateOf(false) }
 
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -188,7 +225,21 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp),
                 )
-                OutlinedButton(onClick = { keyPicker.launch(arrayOf("*/*")) }) { Text("Dosyadan anahtar seç") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { if (privateKey.isBlank()) generateKey() else confirmOverwrite = true },
+                        enabled = !generating,
+                    ) {
+                        if (generating) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Key, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                        }
+                        Text("  Anahtar oluştur")
+                    }
+                    OutlinedButton(onClick = { keyPicker.launch(arrayOf("*/*")) }) { Text("Dosyadan seç") }
+                }
+                generationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
                     value = passphrase, onValueChange = { passphrase = it },
                     label = { Text("Anahtar parolası (varsa)") },
@@ -198,6 +249,10 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (authType == AuthType.PRIVATE_KEY) {
+                publicKey?.let { PublicKeyCard(it) }
             }
 
             fingerprint?.let {
@@ -213,6 +268,56 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
             if (attempted && !valid) {
                 Text("Lütfen zorunlu alanları doldurun.", color = MaterialTheme.colorScheme.error)
             }
+        }
+    }
+
+    if (confirmOverwrite) {
+        AlertDialog(
+            onDismissRequest = { confirmOverwrite = false },
+            title = { Text("Yeni anahtar oluştur") },
+            text = { Text("Mevcut özel anahtarın yerine yenisi yazılacak. Sunucuya eski anahtarla giriş yapılıyorsa yeni anahtarı da sunucuya eklemen gerekir.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmOverwrite = false
+                    generateKey()
+                }) { Text("Oluştur") }
+            },
+            dismissButton = { TextButton(onClick = { confirmOverwrite = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
+private fun PublicKeyCard(publicKey: String) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val command = SshKeys.installCommand(publicKey)
+    val monospace = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Sunucuya eklenecek komut", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Bu komutu sunucuda, giriş yapacağın kullanıcıyla (ör. root) bir kez çalıştır. " +
+                    "Panel konsolu yapıştırmayı desteklemiyorsa Paylaş ile bilgisayarına gönderebilirsin.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SelectionContainer { Text(command, style = monospace) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(command)) }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Text("  Kopyala")
+                }
+                OutlinedButton(onClick = {
+                    val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, command)
+                    context.startActivity(Intent.createChooser(intent, "Komutu paylaş"))
+                }) {
+                    Icon(Icons.Default.Share, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                    Text("  Paylaş")
+                }
+            }
+            Text("Açık anahtar", style = MaterialTheme.typography.labelMedium)
+            SelectionContainer { Text(publicKey, style = monospace) }
         }
     }
 }
