@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.data.Shortcut
+import com.quickserveradmin.QsaApplication
+import androidx.compose.ui.platform.LocalContext
 import com.quickserveradmin.portainer.ContainerAction
 import com.quickserveradmin.portainer.ContainerExecSession
 import com.quickserveradmin.portainer.ContainerState
@@ -466,6 +468,7 @@ private fun ContainerTerminal(client: PortainerClient, endpointId: Int, containe
     var error by remember { mutableStateOf<String?>(null) }
     var starting by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val snippets by (LocalContext.current.applicationContext as QsaApplication).snippets.snippets.collectAsStateWithLifecycle()
 
     fun open(cols: Int, rows: Int) {
         if (starting) return
@@ -505,6 +508,7 @@ private fun ContainerTerminal(client: PortainerClient, endpointId: Int, containe
                 size?.let { (cols, rows) -> open(cols, rows) }
             },
             closedMessage = "Konteyner oturumu kapandı",
+            snippets = snippets,
         )
         if (starting) CircularProgressIndicator(Modifier.align(Alignment.Center))
         error?.let { message ->

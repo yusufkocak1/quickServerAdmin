@@ -55,8 +55,15 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     val connection: StateFlow<ConnectionState> = _connection.asStateFlow()
 
-    private val _shell = MutableStateFlow<ShellSession?>(null)
-    val shell: StateFlow<ShellSession?> = _shell.asStateFlow()
+    private val _shells = MutableStateFlow<List<ShellSession>>(emptyList())
+    val shells: StateFlow<List<ShellSession>> = _shells.asStateFlow()
+
+    private val _activeShellIndex = MutableStateFlow(0)
+    val activeShellIndex: StateFlow<Int> = _activeShellIndex.asStateFlow()
+
+    val shell: StateFlow<ShellSession?> = kotlinx.coroutines.flow.combine(_shells, _activeShellIndex) { list, index ->
+        list.getOrNull(index) ?: list.lastOrNull()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _files = MutableStateFlow<SftpBrowser?>(null)
     val files: StateFlow<SftpBrowser?> = _files.asStateFlow()
@@ -191,10 +198,11 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         terminalSize = cols to rows
         viewModelScope.launch(Dispatchers.IO) {
             shellMutex.withLock {
-                val current = _shell.value
-                when {
-                    current != null && !current.closed.value -> current.resize(cols, rows)
-                    current == null && session?.isConnected == true -> openShell(cols, rows)
+                val current = _shells.value
+                if (current.isEmpty()) {
+                    if (session?.isConnected == true) openShell(cols, rows)
+                } else {
+                    current.filterNot { it.closed.value }.forEach { it.resize(cols, rows) }
                 }
             }
         }
@@ -204,9 +212,35 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         val (cols, rows) = terminalSize ?: return
         viewModelScope.launch(Dispatchers.IO) {
             shellMutex.withLock {
-                _shell.value?.close()
-                _shell.value = null
-                if (session?.isConnected == true) openShell(cols, rows) else connect()
+                val index = _activeShellIndex.value
+                _shells.value.getOrNull(index)?.close()
+                _shells.value = _shells.value.filterIndexed { i, _ -> i != index }
+                if (session?.isConnected == true) openShell(cols, rows, insertAt = index) else connect()
+            }
+        }
+    }
+
+    fun newShell() {
+        val (cols, rows) = terminalSize ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            shellMutex.withLock { if (session?.isConnected == true) openShell(cols, rows) }
+        }
+    }
+
+    fun selectShell(index: Int) {
+        _activeShellIndex.value = index.coerceIn(0, (_shells.value.size - 1).coerceAtLeast(0))
+    }
+
+    fun closeShell(index: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            shellMutex.withLock {
+                _shells.value.getOrNull(index)?.close()
+                val remaining = _shells.value.filterIndexed { i, _ -> i != index }
+                _shells.value = remaining
+                _activeShellIndex.value = _activeShellIndex.value.coerceAtMost((remaining.size - 1).coerceAtLeast(0))
+                if (remaining.isEmpty()) {
+                    terminalSize?.let { (cols, rows) -> if (session?.isConnected == true) openShell(cols, rows) }
+                }
             }
         }
     }
@@ -245,20 +279,25 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         fontSize.value = (fontSize.value + delta).coerceIn(8f, 24f)
     }
 
-    private fun openShell(cols: Int, rows: Int) {
+    private fun openShell(cols: Int, rows: Int, insertAt: Int? = null) {
         val activeSession = session ?: return
         try {
             val shell = ShellSession(activeSession, cols, rows, viewModelScope)
             shell.start()
-            _shell.value = shell
+            val list = _shells.value.toMutableList()
+            val position = insertAt?.coerceIn(0, list.size) ?: list.size
+            list.add(position, shell)
+            _shells.value = list
+            _activeShellIndex.value = position
         } catch (e: Exception) {
             _connection.value = ConnectionState.Failed(SshConnector.describe(e))
         }
     }
 
     private fun closeConnection() {
-        _shell.value?.close()
-        _shell.value = null
+        _shells.value.forEach { it.close() }
+        _shells.value = emptyList()
+        _activeShellIndex.value = 0
         _files.value?.close()
         _files.value = null
         forwarder = null
@@ -268,11 +307,11 @@ class ServerViewModel(application: Application, private val serverId: String) : 
 
     override fun onCleared() {
         connections.unregister(registryKey)
-        val shell = _shell.value
+        val shells = _shells.value
         val files = _files.value
         val activeSession = session
         thread {
-            shell?.close()
+            shells.forEach { it.close() }
             files?.close()
             activeSession?.disconnect()
         }

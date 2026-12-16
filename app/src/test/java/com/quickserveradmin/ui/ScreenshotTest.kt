@@ -93,6 +93,40 @@ class ScreenshotTest {
     @Test
     fun dashboardDark() = capture("06_dashboard_dark", dark = true) { DashboardSample() }
 
+    private class FakeSession(scope: kotlinx.coroutines.CoroutineScope) : com.quickserveradmin.terminal.TerminalSession(60, 30, scope) {
+        fun show(text: String) = feed(text.toCharArray(), text.length)
+        override fun write(text: String) = Unit
+        override suspend fun resizeRemote(cols: Int, rows: Int) = Unit
+        override fun close() = Unit
+    }
+
+    @Test
+    fun terminal() {
+        val session = FakeSession(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        session.show(
+            "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# docker ps --format 'table {{.Names}}\\t{{.Status}}'\r\n" +
+                "NAMES            STATUS\r\nportainer        Up 3 days\r\njenkins          Up 3 days\r\nnginx            Up 12 hours\r\n" +
+                "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# df -h /\r\nFilesystem  Size  Used Avail Use% Mounted on\r\n/dev/sda1    80G   66G   14G  83% /\r\n" +
+                "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# ",
+        )
+        compose.mainClock.advanceTimeBy(100)
+        Thread.sleep(200)
+        capture("07_terminal") {
+            androidx.compose.foundation.layout.Column {
+                com.quickserveradmin.ui.server.SessionTabs(count = 2, selected = 0, onSelect = {}, onClose = {}, onAdd = {})
+                com.quickserveradmin.ui.server.TerminalView(shell = session, fontSize = 12f, onSizeChanged = { _, _ -> }, onRestart = {})
+            }
+        }
+    }
+
+    @Test
+    fun snippets() {
+        val repository = com.quickserveradmin.data.SnippetRepository(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val deadline = System.currentTimeMillis() + 5_000
+        while (repository.snippets.value.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        capture("08_snippets") { com.quickserveradmin.ui.settings.SnippetsScreen(repository, onBack = {}) }
+    }
+
     @Composable
     private fun DashboardSample() {
         DashboardContent(

@@ -5,6 +5,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.data.SnippetRepository
 import com.quickserveradmin.ssh.ConnectionRegistry
 import com.quickserveradmin.ssh.SshKeepAliveService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,8 @@ class QsaApplication : Application() {
         private set
 
     val appLock = AppLock()
+
+    val snippets by lazy { SnippetRepository(this) }
 
     val connections by lazy { ConnectionRegistry(this) }
 

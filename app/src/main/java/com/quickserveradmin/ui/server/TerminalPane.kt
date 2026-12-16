@@ -75,6 +75,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.terminal.TerminalSession
+import com.quickserveradmin.QsaApplication
+import com.quickserveradmin.data.Snippet
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
 import com.quickserveradmin.terminal.Palette
 import com.quickserveradmin.terminal.TerminalKey
 import com.quickserveradmin.terminal.controlCharacter
@@ -84,13 +95,61 @@ private const val INPUT_SENTINEL = " "
 @Composable
 fun TerminalPane(viewModel: ServerViewModel) {
     val shell by viewModel.shell.collectAsStateWithLifecycle()
+    val shells by viewModel.shells.collectAsStateWithLifecycle()
+    val activeIndex by viewModel.activeShellIndex.collectAsStateWithLifecycle()
     val fontSize by viewModel.fontSize.collectAsStateWithLifecycle()
-    TerminalView(
-        shell = shell,
-        fontSize = fontSize,
-        onSizeChanged = viewModel::onTerminalSize,
-        onRestart = viewModel::restartShell,
-    )
+    val snippets by (LocalContext.current.applicationContext as QsaApplication).snippets.snippets.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        SessionTabs(
+            count = shells.size,
+            selected = activeIndex,
+            onSelect = viewModel::selectShell,
+            onClose = viewModel::closeShell,
+            onAdd = viewModel::newShell,
+        )
+        Box(Modifier.weight(1f)) {
+            TerminalView(
+                shell = shell,
+                fontSize = fontSize,
+                onSizeChanged = viewModel::onTerminalSize,
+                onRestart = viewModel::restartShell,
+                snippets = snippets,
+            )
+        }
+    }
+}
+
+@Composable
+fun SessionTabs(count: Int, selected: Int, onSelect: (Int) -> Unit, onClose: (Int) -> Unit, onAdd: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(count) { index ->
+                InputChip(
+                    selected = index == selected,
+                    onClick = { onSelect(index) },
+                    label = { Text("Oturum ${index + 1}") },
+                    trailingIcon = if (count > 1) {
+                        {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Oturumu kapat",
+                                modifier = Modifier.size(16.dp).clickable { onClose(index) },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+            IconButton(onClick = onAdd, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.Add, contentDescription = "Yeni oturum")
+            }
+        }
+    }
 }
 
 @Composable
@@ -100,7 +159,9 @@ fun TerminalView(
     onSizeChanged: (Int, Int) -> Unit,
     onRestart: () -> Unit,
     closedMessage: String = "Oturum kapandı",
+    snippets: List<Snippet> = emptyList(),
 ) {
+    var snippetSheetOpen by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var ctrlActive by remember { mutableStateOf(false) }
@@ -219,6 +280,7 @@ fun TerminalView(
             onKey = ::sendKey,
             onText = ::sendTyped,
             onPaste = ::pasteFromClipboard,
+            onSnippets = { snippetSheetOpen = true },
         )
 
         HiddenInput(
@@ -226,6 +288,18 @@ fun TerminalView(
             onText = ::sendTyped,
             onKey = ::sendKey,
             onControl = { shell?.send(it) },
+        )
+    }
+
+    if (snippetSheetOpen) {
+        SnippetSheet(
+            snippets = snippets,
+            onDismiss = { snippetSheetOpen = false },
+            onRun = { snippet ->
+                snippetSheetOpen = false
+                followOutput = true
+                shell?.send(snippet.command + if (snippet.runImmediately) "\r" else "")
+            },
         )
     }
 
@@ -288,6 +362,7 @@ private fun KeyBar(
     onKey: (TerminalKey) -> Unit,
     onText: (String) -> Unit,
     onPaste: () -> Unit,
+    onSnippets: () -> Unit,
 ) {
     Surface(tonalElevation = 3.dp) {
         Row(
@@ -295,6 +370,9 @@ private fun KeyBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onSnippets, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Bolt, contentDescription = "Hazır komutlar")
+            }
             IconButton(onClick = onPaste, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır")
             }
@@ -418,6 +496,44 @@ private fun SelectTextDialog(shell: TerminalSession, onDismiss: () -> Unit) {
                         onDismiss()
                     }) { Text("Tümünü kopyala") }
                     TextButton(onClick = onDismiss) { Text("Kapat") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SnippetSheet(snippets: List<Snippet>, onDismiss: () -> Unit, onRun: (Snippet) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text("Hazır komutlar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            if (snippets.isEmpty()) {
+                Text(
+                    "Henüz kayıtlı komut yok. Ayarlar → Hazır komutlar bölümünden ekleyebilirsin.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+            LazyColumn {
+                items(snippets.size) { index ->
+                    val snippet = snippets[index]
+                    ListItem(
+                        modifier = Modifier.clickable { onRun(snippet) },
+                        headlineContent = { Text(snippet.name) },
+                        supportingContent = {
+                            Text(snippet.command, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        },
+                        trailingContent = {
+                            Text(
+                                if (snippet.runImmediately) "Çalıştır" else "Yaz",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
                 }
             }
         }

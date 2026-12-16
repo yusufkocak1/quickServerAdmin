@@ -22,6 +22,11 @@ import com.quickserveradmin.ui.server.ServerScreen
 import com.quickserveradmin.ui.servers.ServerEditScreen
 import com.quickserveradmin.ui.servers.ServerListScreen
 import com.quickserveradmin.ui.settings.SettingsScreen
+import com.quickserveradmin.ui.settings.SettingsEntry
+import com.quickserveradmin.ui.settings.SnippetsScreen
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun QsaApp(
@@ -43,6 +48,7 @@ fun QsaApp(
 
 @Composable
 private fun AppNavigation(repository: ServerRepository) {
+    val snippetRepository = (LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication).snippets
     val navController = rememberNavController()
     NavHost(navController = navController, startDestination = "servers") {
         composable("servers") {
@@ -65,7 +71,15 @@ private fun AppNavigation(repository: ServerRepository) {
             )
         }
         composable("settings") {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                entries = listOf(
+                    SettingsEntry("Hazır komutlar", "Terminalde tek dokunuşla çalıştır", Icons.Default.Bolt) { navController.navigate("snippets") },
+                ),
+            )
+        }
+        composable("snippets") {
+            SnippetsScreen(repository = snippetRepository, onBack = { navController.popBackStack() })
         }
         composable("server/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             ServerScreen(
