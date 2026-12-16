@@ -1,0 +1,34 @@
+# QuickServerAdmin
+
+VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
+
+## Özellikler
+
+- **Biyometrik kilit**: Açılışta parmak izi / yüz tanıma (yoksa cihaz PIN'i). Uygulama 30 saniyeden uzun arka planda kalırsa tekrar kilitlenir.
+- **Sunucu tanımlama**: Ad, adres, port, kullanıcı; parola veya özel anahtar (OpenSSH / PEM, ed25519 / RSA / ECDSA, parolalı anahtar desteği).
+- **Güvenli saklama**: Sunucu bilgileri Android Keystore'daki AES-256-GCM anahtarıyla şifrelenir, yedeklemeye dahil edilmez.
+- **Sunucu anahtarı doğrulama**: İlk bağlantıda sunucunun SHA256 parmak izi kaydedilir, sonradan değişirse bağlantı reddedilir.
+- **SSH Terminal**: xterm-256color uyumlu terminal emülatörü (renkler, alternatif ekran, `htop`, `nano`, `vim` vb.), ESC/TAB/CTRL/ALT/ok tuşları çubuğu, yapıştırma, yazı boyutu ayarı, kaydırma geçmişi.
+- **SFTP**: Klasörlerde gezinme, dosya indirme/yükleme (ilerleme ve iptal), klasör oluşturma, yeniden adlandırma, silme.
+
+## Derleme
+
+```bash
+./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+Her push'ta GitHub Actions debug APK'yı derleyip `app-debug` artifact'ı olarak yükler.
+
+## Testler
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+SSH entegrasyon testleri sadece şu ortam değişkenleri verildiğinde çalışır (aksi halde atlanır):
+`QSA_TEST_SSH_PORT`, `QSA_TEST_SSH_FINGERPRINT`, `QSA_TEST_SSH_KEYS` (127.0.0.1 üzerinde `qsatest` kullanıcısı ile).
+
+## Yol haritası
+
+- Sunucuda çalışan uygulamalara (Portainer, Jenkins, Docker Hub vb.) kısayol / hızlı giriş sekmesi

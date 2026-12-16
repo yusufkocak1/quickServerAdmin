@@ -1,0 +1,72 @@
+package com.quickserveradmin.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.quickserveradmin.AppLock
+import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.ui.lock.LockScreen
+import com.quickserveradmin.ui.lock.LockUiState
+import com.quickserveradmin.ui.server.ServerScreen
+import com.quickserveradmin.ui.servers.ServerEditScreen
+import com.quickserveradmin.ui.servers.ServerListScreen
+
+@Composable
+fun QsaApp(
+    appLock: AppLock,
+    repository: ServerRepository,
+    lockUiState: LockUiState,
+    onUnlockRequest: () -> Unit,
+    onContinueWithoutLock: () -> Unit,
+) {
+    val locked by appLock.locked.collectAsStateWithLifecycle()
+    var unlockedOnce by remember { mutableStateOf(false) }
+    if (!locked) unlockedOnce = true
+
+    Box(Modifier.fillMaxSize()) {
+        if (unlockedOnce) AppNavigation(repository)
+        if (locked) LockScreen(lockUiState, onUnlockRequest, onContinueWithoutLock)
+    }
+}
+
+@Composable
+private fun AppNavigation(repository: ServerRepository) {
+    val navController = rememberNavController()
+    NavHost(navController = navController, startDestination = "servers") {
+        composable("servers") {
+            ServerListScreen(
+                repository = repository,
+                onAdd = { navController.navigate("edit") },
+                onEdit = { navController.navigate("edit?id=$it") },
+                onOpen = { navController.navigate("server/$it") },
+            )
+        }
+        composable(
+            "edit?id={id}",
+            arguments = listOf(navArgument("id") { type = NavType.StringType; nullable = true }),
+        ) { entry ->
+            ServerEditScreen(
+                repository = repository,
+                serverId = entry.arguments?.getString("id"),
+                onDone = { navController.popBackStack() },
+            )
+        }
+        composable("server/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            ServerScreen(
+                serverId = entry.arguments?.getString("id").orEmpty(),
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+}

@@ -1,0 +1,171 @@
+package com.quickserveradmin.ssh
+
+import android.content.ContentResolver
+import com.quickserveradmin.data.AuthType
+import com.quickserveradmin.data.Server
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+class SshIntegrationTest {
+
+    private val port = System.getenv("QSA_TEST_SSH_PORT")?.toIntOrNull()
+    private val expectedFingerprint = System.getenv("QSA_TEST_SSH_FINGERPRINT")
+    private val keysDir = System.getenv("QSA_TEST_SSH_KEYS")?.let(::File)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val passwordServer by lazy {
+        Server(name = "test", host = "127.0.0.1", port = port!!, username = "qsatest", password = "Test1234!")
+    }
+
+    @Before
+    fun requireServer() = assumeTrue("QSA_TEST_SSH_PORT not set", port != null)
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    @Test
+    fun passwordLoginReturnsHostFingerprint() {
+        val connection = SshConnector.connect(passwordServer)
+        assertEquals(expectedFingerprint, connection.hostKeyFingerprint)
+        connection.session.disconnect()
+    }
+
+    @Test
+    fun wrongPasswordIsReported() {
+        try {
+            SshConnector.connect(passwordServer.copy(password = "wrong"))
+            fail()
+        } catch (e: Exception) {
+            assertEquals("Kimlik doğrulama başarısız.", SshConnector.describe(e))
+        }
+    }
+
+    @Test
+    fun changedHostKeyIsRejected() {
+        try {
+            SshConnector.connect(passwordServer.copy(hostKeyFingerprint = "SHA256:somethingelse"))
+            fail()
+        } catch (e: HostKeyMismatchException) {
+            assertEquals(expectedFingerprint, e.actual)
+        }
+    }
+
+    @Test
+    fun ed25519KeyWithPassphraseLogsIn() {
+        val server = passwordServer.copy(
+            authType = AuthType.PRIVATE_KEY,
+            password = "",
+            privateKey = File(keysDir, "client_ed25519").readText(),
+            passphrase = "keypass",
+            hostKeyFingerprint = expectedFingerprint,
+        )
+        SshConnector.connect(server).session.disconnect()
+    }
+
+    @Test
+    fun ed25519WorksWithBouncyCastleImplementationsUsedOnAndroid() {
+        val bcConfig = mapOf(
+            "xdh" to "com.jcraft.jsch.bc.XDH",
+            "keypairgen.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
+            "keypairgen_fromprivate.eddsa" to "com.jcraft.jsch.bc.KeyPairGenEdDSA",
+            "ssh-ed25519" to "com.jcraft.jsch.bc.SignatureEd25519",
+            "ssh-ed448" to "com.jcraft.jsch.bc.SignatureEd448",
+        )
+        val previous = bcConfig.keys.associateWith { com.jcraft.jsch.JSch.getConfig(it) }
+        com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(bcConfig))
+        try {
+            val server = passwordServer.copy(
+                authType = AuthType.PRIVATE_KEY,
+                password = "",
+                privateKey = File(keysDir, "client_ed25519").readText(),
+                passphrase = "keypass",
+            )
+            val connection = SshConnector.connect(server)
+            assertEquals("ssh-ed25519", connection.session.hostKey.type)
+            connection.session.disconnect()
+        } finally {
+            com.jcraft.jsch.JSch.setConfig(java.util.Hashtable(previous))
+        }
+    }
+
+    @Test
+    fun rsaPemKeyLogsIn() {
+        val server = passwordServer.copy(
+            authType = AuthType.PRIVATE_KEY,
+            password = "",
+            privateKey = File(keysDir, "client_rsa").readText(),
+        )
+        SshConnector.connect(server).session.disconnect()
+    }
+
+    @Test
+    fun shellRunsCommandsAndRendersOutput() {
+        val session = SshConnector.connect(passwordServer).session
+        val shell = ShellSession(session, 80, 24, scope)
+        shell.start()
+        shell.send("echo qsa-\$((40+2))\r")
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            if (shell.snapshot.value.screen.any { it.text.trimEnd() == "qsa-42" }) break
+            Thread.sleep(100)
+        }
+        assertTrue(shell.snapshot.value.screen.any { it.text.trimEnd() == "qsa-42" })
+        shell.send("exit\r")
+        while (!shell.closed.value && System.currentTimeMillis() < deadline + 5_000) Thread.sleep(100)
+        assertTrue(shell.closed.value)
+        session.disconnect()
+    }
+
+    @Test
+    fun sftpBrowsesCreatesRenamesAndDeletes() {
+        val session = SshConnector.connect(passwordServer).session
+        val browser = SftpBrowser(session, scope, object : ContentResolver(null) {})
+
+        browser.openHome()
+        awaitIdle(browser)
+        assertEquals("/home/qsatest", browser.state.value.path)
+
+        browser.createDirectory("qsa-dir")
+        awaitIdle(browser)
+        assertTrue(browser.state.value.entries.any { it.name == "qsa-dir" && it.isDirectory })
+
+        browser.open("/home/qsatest/qsa-dir")
+        awaitIdle(browser)
+        browser.createDirectory("nested")
+        awaitIdle(browser)
+        browser.goUp()
+        awaitIdle(browser)
+        assertEquals("/home/qsatest", browser.state.value.path)
+
+        val dir = browser.state.value.entries.first { it.name == "qsa-dir" }
+        browser.rename(dir, "qsa-renamed")
+        awaitIdle(browser)
+        val renamed = browser.state.value.entries.first { it.name == "qsa-renamed" }
+
+        browser.delete(renamed)
+        awaitIdle(browser)
+        assertFalse(browser.state.value.entries.any { it.name.startsWith("qsa-") })
+        assertEquals(null, browser.state.value.error)
+
+        browser.close()
+        session.disconnect()
+    }
+
+    private fun awaitIdle(browser: SftpBrowser) {
+        Thread.sleep(150)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (browser.state.value.loading && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        browser.state.value.error?.let { fail(it) }
+    }
+}
