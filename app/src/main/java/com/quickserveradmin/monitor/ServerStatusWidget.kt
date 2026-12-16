@@ -46,7 +46,7 @@ import com.quickserveradmin.R
 
 class ServerStatusWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE, TALL))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val store = (context.applicationContext as QsaApplication).monitorStore
@@ -58,8 +58,9 @@ class ServerStatusWidget : GlanceAppWidget() {
 
     companion object {
         val SMALL = DpSize(160.dp, 110.dp)
-        val MEDIUM = DpSize(260.dp, 180.dp)
-        val LARGE = DpSize(300.dp, 320.dp)
+        val MEDIUM = DpSize(250.dp, 160.dp)
+        val LARGE = DpSize(250.dp, 240.dp)
+        val TALL = DpSize(250.dp, 320.dp)
 
         fun describe(check: ServerCheck): Pair<Color, String> {
             val stopped = check.containers.orEmpty().count { it.state == "exited" || it.state == "dead" || it.state == "restarting" }
@@ -164,7 +165,8 @@ private fun WidgetBody(state: MonitorState, now: Long) {
             else -> {
                 val featured = checks.firstOrNull { it.reachable && state.history[it.serverId].orEmpty().size >= 2 } ?: checks.first()
                 ServerCard(featured, state.history[featured.serverId].orEmpty(), showChart = true, widthDp = size.width.value - 28f)
-                checks.filter { it != featured }.take(2).forEach { check ->
+                val extraRows = ((size.height.value - 185f) / 52f).toInt().coerceIn(0, 5)
+                checks.filter { it != featured }.take(extraRows).forEach { check ->
                     Spacer(GlanceModifier.height(6.dp))
                     CompactRow(check)
                 }
@@ -303,14 +305,25 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChar
         }
         if (showChart) {
             val series = history.map { if (it.reachable) it.cpuPercent ?: it.memoryPercent else 0 }
-            if (series.count { it != null } >= 2) {
-                Spacer(GlanceModifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            val points = series.count { it != null }
+            Spacer(GlanceModifier.height(6.dp))
+            when {
+                points >= 2 -> {
                     Text("CPU · son ${history.size} kontrol", style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp))
+                    Image(
+                        provider = ImageProvider(WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = 30f, color = LocalWidgetPalette.current.accent)),
+                        contentDescription = "CPU geçmişi",
+                    )
                 }
-                Image(
-                    provider = ImageProvider(WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = 30f, color = LocalWidgetPalette.current.accent)),
-                    contentDescription = "CPU geçmişi",
+                check.reachable && check.cpuPercent == null -> Text(
+                    "CPU verisi yok: sunucu ayarlarında \"Disk ve bellek\" izlemesini aç.",
+                    style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp),
+                    maxLines = 2,
+                )
+                else -> Text(
+                    "CPU grafiği için veri toplanıyor · $points/2 kontrol (15 dk'da bir)",
+                    style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp),
+                    maxLines = 2,
                 )
             }
         }

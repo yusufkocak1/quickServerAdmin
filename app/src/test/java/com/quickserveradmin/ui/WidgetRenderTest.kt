@@ -135,5 +135,27 @@ class WidgetRenderTest {
     fun matrix() = render("matrix_large", ServerStatusWidget.LARGE, palette = com.quickserveradmin.monitor.WidgetPalette.MATRIX)
 
     @Test
+    fun phone4x2() = render("phone_4x2", DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(170f)))
+
+    @Test
+    fun phone4x3() = render("phone_4x3", DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(260f)))
+
+    @Test
+    fun phone4x4() = render("phone_4x4", DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(350f)))
+
+    @Test
+    fun collectingHistory() = render(
+        "collecting",
+        DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(260f)),
+        MonitorState(
+            checks = mapOf("1" to ServerCheck("1", "Prod VDS", now, true, 38, diskPercent = 60, memoryPercent = 40, cpuPercent = 12)),
+            history = mapOf("1" to listOf(HistoryPoint(now, true, 38, 12, 40, 60))),
+        ),
+    )
+
+    @Test
+    fun pipelinesPhone4x3() = renderPipelines("phone_4x3", DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(260f)), pipelines, com.quickserveradmin.monitor.WidgetPalette.VIVID)
+
+    @Test
     fun empty() = render("empty", ServerStatusWidget.MEDIUM, MonitorState())
 }

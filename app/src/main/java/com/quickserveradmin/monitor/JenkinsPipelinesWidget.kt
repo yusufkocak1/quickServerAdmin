@@ -44,7 +44,7 @@ data class PipelineRow(val server: String, val build: JenkinsSnapshot)
 
 class JenkinsPipelinesWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(ServerStatusWidget.SMALL, ServerStatusWidget.MEDIUM, ServerStatusWidget.LARGE))
+    override val sizeMode = SizeMode.Responsive(setOf(ServerStatusWidget.SMALL, ServerStatusWidget.MEDIUM, ServerStatusWidget.LARGE, ServerStatusWidget.TALL))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as QsaApplication
@@ -85,8 +85,7 @@ private fun PipelinesBody(state: MonitorState, now: Long) {
     val rows = JenkinsPipelinesWidget.rows(state)
     val multipleServers = rows.map { it.server }.distinct().size > 1
     val limit = when {
-        size.height >= ServerStatusWidget.LARGE.height -> 4
-        size.height >= ServerStatusWidget.MEDIUM.height -> 2
+        size.height >= ServerStatusWidget.MEDIUM.height -> ((size.height.value - 60f) / 62f).toInt().coerceIn(2, 6)
         else -> 1
     }
     Column(
