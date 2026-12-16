@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -120,48 +121,48 @@ internal fun ShortcutCard(
             else -> null
         },
     ) {
-        Column(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                IconBadge(
-                    shortcut.type.icon,
-                    tint = if (com.quickserveradmin.ui.theme.LocalAppStyle.current.coloredAccents) shortcut.type.accent else MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.weight(1f))
-                Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Düzenle") }, onClick = { menuOpen = false; onEdit() })
-                        if (shortcut.type.hasNativeScreen && enabled) {
-                            DropdownMenuItem(text = { Text("Web arayüzünde aç") }, onClick = { menuOpen = false; onOpenWeb() })
-                        }
-                        if (!shortcut.useTunnel) {
-                            DropdownMenuItem(text = { Text("Tarayıcıda aç") }, onClick = {
-                                menuOpen = false
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shortcut.url.trim()))) }
-                            })
-                        }
-                        DropdownMenuItem(text = { Text("Sil") }, onClick = { menuOpen = false; onDelete() })
+        Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                shortcut.type.icon,
+                tint = if (com.quickserveradmin.ui.theme.LocalAppStyle.current.coloredAccents) shortcut.type.accent else MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(shortcut.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val host = runCatching { java.net.URI(shortcut.url.trim()).let { it.host + if (it.port > 0) ":${it.port}" else "" } }.getOrDefault(shortcut.url)
+                val mode = when {
+                    shortcut.useTunnel -> "SSH tüneli"
+                    shortcut.type.hasNativeScreen -> "Uygulama içi"
+                    else -> "Web"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (shortcut.useTunnel) {
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
                     }
+                    Text(
+                        "$host · $mode",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(shortcut.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                runCatching { java.net.URI(shortcut.url.trim()).let { it.host + if (it.port > 0) ":${it.port}" else "" } }.getOrDefault(shortcut.url),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (shortcut.useTunnel) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(" Tünel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else if (shortcut.type.hasNativeScreen) {
-                    Text("API", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    Text("Web", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Düzenle") }, onClick = { menuOpen = false; onEdit() })
+                    if (shortcut.type.hasNativeScreen && enabled) {
+                        DropdownMenuItem(text = { Text("Web arayüzünde aç") }, onClick = { menuOpen = false; onOpenWeb() })
+                    }
+                    if (!shortcut.useTunnel) {
+                        DropdownMenuItem(text = { Text("Tarayıcıda aç") }, onClick = {
+                            menuOpen = false
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shortcut.url.trim()))) }
+                        })
+                    }
+                    DropdownMenuItem(text = { Text("Sil") }, onClick = { menuOpen = false; onDelete() })
                 }
             }
         }

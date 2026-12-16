@@ -156,6 +156,25 @@ class WidgetRenderTest {
     @Test
     fun pipelinesPhone4x3() = renderPipelines("phone_4x3", DpSize(androidx.compose.ui.unit.Dp(300f), androidx.compose.ui.unit.Dp(260f)), pipelines, com.quickserveradmin.monitor.WidgetPalette.VIVID)
 
+    private fun dp(w: Float, h: Float) = DpSize(androidx.compose.ui.unit.Dp(w), androidx.compose.ui.unit.Dp(h))
+
+    private val single = MonitorState(
+        checks = mapOf("1" to ServerCheck("1", "Kocak.net.tr", now, true, 23, diskPercent = 79, memoryPercent = 61, cpuPercent = 16)),
+        history = mapOf("1" to history(20, 0.5).takeLast(12)),
+    )
+
+    @Test fun grid5x2Single() = render("g5x2_single", dp(360f, 140f), single)
+    @Test fun grid5x3Single() = render("g5x3_single", dp(360f, 215f), single)
+    @Test fun grid5x4Single() = render("g5x4_single", dp(360f, 290f), single)
+    @Test fun grid5x5Single() = render("g5x5_single", dp(360f, 365f), single)
+    @Test fun grid3x2() = render("g3x2", dp(215f, 140f))
+    @Test fun grid2x2() = render("g2x2", dp(140f, 140f))
+    @Test fun grid5x2() = render("g5x2", dp(360f, 140f))
+    @Test fun grid5x3() = render("g5x3", dp(360f, 215f))
+    @Test fun grid5x4() = render("g5x4", dp(360f, 290f))
+    @Test fun pipelines5x2() = renderPipelines("g5x2", dp(360f, 140f), pipelines, com.quickserveradmin.monitor.WidgetPalette.VIVID)
+    @Test fun pipelines5x4() = renderPipelines("g5x4", dp(360f, 290f), pipelines, com.quickserveradmin.monitor.WidgetPalette.VIVID)
+
     @Test
     fun empty() = render("empty", ServerStatusWidget.MEDIUM, MonitorState())
 }

@@ -190,7 +190,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                         DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) { tab = ServerTab.TERMINAL },
                         DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) { tab = ServerTab.FILES },
                         DashboardTool("Servisler", "systemd", Icons.Default.SettingsSuggest) { overlay = ServerOverlay.SERVICES },
-                        DashboardTool("Port yönlendirme", "SSH tünelleri", Icons.Default.SettingsEthernet) { overlay = ServerOverlay.PORTS },
+                        DashboardTool("Tüneller", "Port yönlendirme", Icons.Default.SettingsEthernet) { overlay = ServerOverlay.PORTS },
                     ),
                     onOpenShortcut = { openShortcut = it },
                     onOpenShortcutWeb = {

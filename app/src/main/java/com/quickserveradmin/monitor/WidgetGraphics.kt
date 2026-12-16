@@ -82,7 +82,12 @@ object WidgetGraphics {
         return bitmap
     }
 
-    fun sparkline(context: Context, values: List<Int?>, widthDp: Float, heightDp: Float, color: Int = WHITE): Bitmap {
+    fun scaleTop(values: List<Int?>): Int {
+        val max = values.filterNotNull().maxOrNull() ?: 100
+        return listOf(25, 50, 75, 100).first { it >= max * 1.15f || it == 100 }
+    }
+
+    fun sparkline(context: Context, values: List<Int?>, widthDp: Float, heightDp: Float, color: Int = WHITE, maxValue: Int = 100): Bitmap {
         val density = context.resources.displayMetrics.density
         val width = (widthDp * density).toInt().coerceAtLeast(1)
         val height = (heightDp * density).toInt().coerceAtLeast(1)
@@ -95,7 +100,7 @@ object WidgetGraphics {
         if (points.size < 2) return bitmap
         val step = (width - 2 * padding) / (values.size - 1).coerceAtLeast(1)
         fun x(index: Int) = padding + index * step
-        fun y(value: Int) = height - padding - (height - 2 * padding) * value.coerceIn(0, 100) / 100f
+        fun y(value: Int) = height - padding - (height - 2 * padding) * value.coerceIn(0, maxValue) / maxValue.toFloat()
         val line = Path()
         points.forEachIndexed { i, point ->
             if (i == 0) line.moveTo(x(point.index), y(point.value!!)) else line.lineTo(x(point.index), y(point.value!!))

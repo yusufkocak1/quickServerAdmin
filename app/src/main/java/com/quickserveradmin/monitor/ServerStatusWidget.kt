@@ -46,7 +46,7 @@ import com.quickserveradmin.R
 
 class ServerStatusWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE, TALL))
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val store = (context.applicationContext as QsaApplication).monitorStore
@@ -142,32 +142,35 @@ private fun WidgetBody(state: MonitorState, now: Long) {
             .cornerRadius(24.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Header(
-            checks,
-            now,
-            compact = size.width < ServerStatusWidget.MEDIUM.width,
-            legend = checks.isNotEmpty() && size.width >= ServerStatusWidget.MEDIUM.width && size.height < ServerStatusWidget.LARGE.height,
-        )
+        val width = size.width.value
+        val inner = size.height.value - 24f - 44f - 8f
+        val narrow = width < 200f
+        val featuredMin = 112f
+        val rowSlot = 50f
+        val featuredMode = !narrow && inner >= featuredMin
+        Header(checks, now, compact = narrow, legend = checks.isNotEmpty() && !featuredMode && width >= 260f && inner >= rowSlot)
         Spacer(GlanceModifier.height(8.dp))
         when {
             checks.isEmpty() -> Text(
                 "İzlenen sunucu yok. Sunucu ayarlarından \"Bu sunucuyu izle\"yi aç.",
                 style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 12.sp),
             )
-            size.width < ServerStatusWidget.MEDIUM.width || size.height < ServerStatusWidget.MEDIUM.height ->
-                CompactServer(checks.first())
-            size.height < ServerStatusWidget.LARGE.height -> {
-                checks.take(2).forEachIndexed { index, check ->
-                    if (index > 0) Spacer(GlanceModifier.height(6.dp))
+            inner < 44f || (narrow && inner < 2 * rowSlot) -> CompactServer(checks.first())
+            featuredMode -> {
+                val featured = checks.firstOrNull { it.reachable && state.history[it.serverId].orEmpty().size >= 2 } ?: checks.first()
+                val others = checks.filter { it != featured }
+                val extraRows = minOf(others.size, ((inner - featuredMin) / rowSlot).toInt().coerceAtLeast(0))
+                val chartHeight = (inner - extraRows * rowSlot - 86f).coerceIn(26f, 320f)
+                ServerCard(featured, state.history[featured.serverId].orEmpty(), chartHeight, widthDp = width - 28f)
+                others.take(extraRows).forEach { check ->
+                    Spacer(GlanceModifier.height(6.dp))
                     CompactRow(check)
                 }
             }
             else -> {
-                val featured = checks.firstOrNull { it.reachable && state.history[it.serverId].orEmpty().size >= 2 } ?: checks.first()
-                ServerCard(featured, state.history[featured.serverId].orEmpty(), showChart = true, widthDp = size.width.value - 28f)
-                val extraRows = ((size.height.value - 185f) / 52f).toInt().coerceIn(0, 5)
-                checks.filter { it != featured }.take(extraRows).forEach { check ->
-                    Spacer(GlanceModifier.height(6.dp))
+                val rows = (inner / rowSlot).toInt().coerceAtLeast(1)
+                checks.take(rows).forEachIndexed { index, check ->
+                    if (index > 0) Spacer(GlanceModifier.height(6.dp))
                     CompactRow(check)
                 }
             }
@@ -181,7 +184,7 @@ private fun Header(checks: List<ServerCheck>, now: Long, compact: Boolean, legen
     val newest = checks.maxOfOrNull { it.checkedAt }
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
-            Text("Sunucular", style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            Text("Sunucular", style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
             if (checks.isNotEmpty()) {
                 Text(
                     buildString {
@@ -275,7 +278,7 @@ private fun CompactServer(check: ServerCheck) {
 }
 
 @Composable
-private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChart: Boolean, widthDp: Float) {
+private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, chartHeightDp: Float, widthDp: Float) {
     val context = LocalContext.current
     val (color, status) = ServerStatusWidget.describe(check)
     Column(
@@ -298,20 +301,27 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChar
             }
             if (check.reachable) {
                 Image(
-                    provider = ImageProvider(themedRings(context, check, ringDp = 34f, gapDp = 6f)),
+                    provider = ImageProvider(themedRings(context, check, ringDp = if (widthDp > 300f) 38f else 34f, gapDp = 6f)),
                     contentDescription = "CPU, bellek ve disk kullanımı",
                 )
             }
         }
-        if (showChart) {
+        run {
             val series = history.map { if (it.reachable) it.cpuPercent ?: it.memoryPercent else 0 }
             val points = series.count { it != null }
             Spacer(GlanceModifier.height(6.dp))
             when {
                 points >= 2 -> {
-                    Text("CPU · son ${history.size} kontrol", style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp))
+                    val top = WidgetGraphics.scaleTop(series)
+                    Text(
+                        "CPU · son ${history.size} kontrol · ölçek %0–$top",
+                        style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp),
+                        maxLines = 1,
+                    )
                     Image(
-                        provider = ImageProvider(WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = 30f, color = LocalWidgetPalette.current.accent)),
+                        provider = ImageProvider(
+                            WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = chartHeightDp, color = LocalWidgetPalette.current.accent, maxValue = top),
+                        ),
                         contentDescription = "CPU geçmişi",
                     )
                 }

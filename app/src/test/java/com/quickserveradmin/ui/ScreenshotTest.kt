@@ -3,6 +3,8 @@ package com.quickserveradmin.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -226,6 +228,33 @@ class ScreenshotTest {
         capture("08_snippets") { com.quickserveradmin.ui.settings.SnippetsScreen(repository, onBack = {}) }
     }
 
+    private val sampleTools = listOf(
+        DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) {},
+        DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) {},
+        DashboardTool("Servisler", "systemd", androidx.compose.material.icons.Icons.Default.Settings) {},
+        DashboardTool("Port yönlendirme", "SSH tünelleri", androidx.compose.material.icons.Icons.Default.Share) {},
+    )
+
+    @Test
+    fun dashboardIdleLikeDevice() = capture("09_dashboard_idle") {
+        DashboardContent(
+            server = Server(
+                id = "k", name = "Kocak.net.tr", host = "195.85.207.116", username = "root",
+                shortcuts = listOf(
+                    Shortcut(name = "Portainer", type = ShortcutType.PORTAINER, url = "https://portainer.kocak.net.tr"),
+                    Shortcut(name = "Hub", type = ShortcutType.PROXY_MANAGER, url = "http://195.85.207.116:81"),
+                    Shortcut(name = "Jenkins", type = ShortcutType.JENKINS, url = "https://jenkins.kocak.net.tr", useTunnel = true),
+                ),
+            ),
+            connection = ConnectionState.Idle,
+            stats = null,
+            reachabilityMillis = 9,
+            reachabilityChecked = true,
+            tools = sampleTools,
+            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {},
+        )
+    }
+
     @Composable
     private fun DashboardSample() {
         DashboardContent(
@@ -236,10 +265,7 @@ class ScreenshotTest {
             ),
             reachabilityMillis = 38,
             reachabilityChecked = true,
-            tools = listOf(
-                DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) {},
-                DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) {},
-            ),
+            tools = sampleTools,
             onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {},
         )
     }

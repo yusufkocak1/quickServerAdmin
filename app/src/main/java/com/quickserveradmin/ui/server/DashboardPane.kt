@@ -2,6 +2,8 @@ package com.quickserveradmin.ui.server
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -142,18 +144,30 @@ fun DashboardContent(
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Araçlar") }
-        items(tools, key = { "tool-${it.label}" }) { tool ->
-            AppCard(onClick = tool.onClick, contentPadding = PaddingValues(14.dp)) {
-                IconBadge(tool.icon, size = 36.dp)
-                Spacer(Modifier.height(10.dp))
-                Text(tool.label, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    tool.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            AppCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    tools.forEach { tool ->
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable(onClick = tool.onClick)
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            IconBadge(tool.icon, size = 44.dp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                tool.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -183,7 +197,7 @@ fun DashboardContent(
                 }
             }
         }
-        items(shortcuts, key = { it.id }) { shortcut ->
+        items(shortcuts, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { shortcut ->
             ShortcutCard(
                 shortcut = shortcut,
                 enabled = true,
@@ -320,7 +334,7 @@ private fun StatusCard(
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onConnect,
-                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.buttonColors(),
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
                 ) { Text("Bağlan") }
             }
             is ConnectionState.Failed -> {
@@ -333,7 +347,7 @@ private fun StatusCard(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onConnect,
-                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.buttonColors(),
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
                 ) { Text("Tekrar dene") }
             }
         }
