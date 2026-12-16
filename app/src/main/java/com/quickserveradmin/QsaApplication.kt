@@ -5,6 +5,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.ssh.ConnectionRegistry
+import com.quickserveradmin.ssh.SshKeepAliveService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,9 +18,12 @@ class QsaApplication : Application() {
 
     val appLock = AppLock()
 
+    val connections by lazy { ConnectionRegistry(this) }
+
     override fun onCreate() {
         super.onCreate()
         serverRepository = ServerRepository(this)
+        SshKeepAliveService.createChannel(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLock)
     }
 }

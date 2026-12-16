@@ -19,7 +19,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import android.widget.Toast
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,6 +90,20 @@ fun TerminalPane(viewModel: ServerViewModel) {
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     var followOutput by remember { mutableStateOf(true) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var selectingText by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    fun pasteFromClipboard() {
+        val text = clipboard.getText()?.text
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(context, "Panoda yapıştırılacak metin yok", Toast.LENGTH_SHORT).show()
+        } else {
+            followOutput = true
+            shell?.paste(text)
+        }
+    }
 
     val style = TextStyle(
         fontFamily = FontFamily.Monospace,
@@ -114,10 +141,13 @@ fun TerminalPane(viewModel: ServerViewModel) {
                 .background(Color(Palette.DEFAULT_BACKGROUND))
                 .padding(horizontal = 4.dp)
                 .pointerInput(Unit) {
-                    detectTapGestures {
-                        focusRequester.requestFocus()
-                        keyboard?.show()
-                    }
+                    detectTapGestures(
+                        onTap = {
+                            focusRequester.requestFocus()
+                            keyboard?.show()
+                        },
+                        onLongPress = { menuOpen = true },
+                    )
                 },
         ) {
             val measurer = rememberTextMeasurer()
@@ -131,6 +161,24 @@ fun TerminalPane(viewModel: ServerViewModel) {
 
             val lineHeight = with(LocalDensity.current) { cellSize.second.toDp() }
             shell?.let { TerminalOutput(it, style, lineHeight, followOutput, onFollowChange = { f -> followOutput = f }) }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Yapıştır") },
+                    leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        pasteFromClipboard()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Seç ve kopyala") },
+                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        selectingText = true
+                    },
+                )
+            }
         }
 
         val current = shell
@@ -154,7 +202,7 @@ fun TerminalPane(viewModel: ServerViewModel) {
             onAlt = { altActive = !altActive },
             onKey = ::sendKey,
             onText = ::sendTyped,
-            onPaste = { text -> followOutput = true; shell?.paste(text) },
+            onPaste = ::pasteFromClipboard,
         )
 
         HiddenInput(
@@ -163,6 +211,11 @@ fun TerminalPane(viewModel: ServerViewModel) {
             onKey = ::sendKey,
             onControl = { shell?.send(it) },
         )
+    }
+
+    val selectable = shell
+    if (selectingText && selectable != null) {
+        SelectTextDialog(selectable, onDismiss = { selectingText = false })
     }
 
     LaunchedEffect(shell) {
@@ -218,15 +271,17 @@ private fun KeyBar(
     onAlt: () -> Unit,
     onKey: (TerminalKey) -> Unit,
     onText: (String) -> Unit,
-    onPaste: (String) -> Unit,
+    onPaste: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
     Surface(tonalElevation = 3.dp) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = onPaste, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.ContentPaste, contentDescription = "Yapıştır")
+            }
             KeyButton("ESC") { onKey(TerminalKey.ESCAPE) }
             KeyButton("TAB") { onKey(TerminalKey.TAB) }
             FilterChip(selected = ctrlActive, onClick = onCtrl, label = { Text("CTRL") })
@@ -239,7 +294,6 @@ private fun KeyBar(
                 KeyButton(key.label) { onKey(key) }
             }
             KeyButton("^C") { onText("\u0003") }
-            KeyButton("YAPIŞTIR") { clipboard.getText()?.text?.let(onPaste) }
         }
     }
 }
@@ -315,4 +369,41 @@ private fun HiddenInput(
                 }
             },
     )
+}
+
+@Composable
+private fun SelectTextDialog(shell: ShellSession, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val text = remember {
+        val snapshot = shell.snapshot.value
+        (snapshot.scrollback + snapshot.screen).takeLast(1000).joinToString("\n") { it.text.trimEnd() }.trimEnd()
+    }
+    val scroll = rememberScrollState()
+    LaunchedEffect(Unit) { scroll.scrollTo(scroll.maxValue) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize().padding(12.dp), shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxSize()) {
+                Text(
+                    "Kopyalamak istediğin yeri basılı tutup seç",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(16.dp),
+                )
+                SelectionContainer(
+                    Modifier.weight(1f).fillMaxWidth().background(Color(Palette.DEFAULT_BACKGROUND)).verticalScroll(scroll).padding(8.dp),
+                ) {
+                    Text(text, color = Color(Palette.DEFAULT_FOREGROUND), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(text))
+                        Toast.makeText(context, "Tüm çıktı kopyalandı", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    }) { Text("Tümünü kopyala") }
+                    TextButton(onClick = onDismiss) { Text("Kapat") }
+                }
+            }
+        }
+    }
 }

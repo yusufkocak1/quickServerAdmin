@@ -211,6 +211,40 @@ class SshIntegrationTest {
     }
 
     @Test
+    fun pastedTextReachesBashWithBracketedPaste() {
+        val session = SshConnector.connect(passwordServer).session
+        val shell = ShellSession(session, 80, 24, scope)
+        shell.start()
+        fun screenText() = shell.snapshot.value.let { it.scrollback + it.screen }.joinToString("\n") { it.text }
+        fun waitFor(predicate: () -> Boolean) {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (!predicate() && System.currentTimeMillis() < deadline) Thread.sleep(100)
+            assertTrue(screenText(), predicate())
+        }
+        waitFor { shell.emulator.bracketedPaste }
+        shell.paste("echo yapıştırıldı-\$((6*7))\necho ikinci-satır")
+        Thread.sleep(500)
+        assertFalse(screenText(), screenText().contains("yapıştırıldı-42"))
+        shell.send("\r")
+        waitFor { screenText().contains("yapıştırıldı-42") && screenText().contains("ikinci-satır\n") }
+        shell.close()
+        session.disconnect()
+    }
+
+    @Test
+    fun droppedConnectionIsDetected() {
+        val session = SshConnector.connect(passwordServer).session
+        assertEquals(15_000, session.serverAliveInterval)
+        assertTrue(session.isConnected)
+        Thread.sleep(500)
+        ProcessBuilder("pkill", "-KILL", "-f", "sshd: qsatest").start().waitFor()
+        val started = System.currentTimeMillis()
+        while (session.isConnected && System.currentTimeMillis() - started < 10_000) Thread.sleep(100)
+        assertFalse(session.isConnected)
+        SshConnector.connect(passwordServer).session.disconnect()
+    }
+
+    @Test
     fun sftpBrowsesCreatesRenamesAndDeletes() {
         val session = SshConnector.connect(passwordServer).session
         val browser = SftpBrowser(session, scope, object : ContentResolver(null) {})

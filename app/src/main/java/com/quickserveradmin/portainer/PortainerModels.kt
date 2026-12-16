@@ -55,6 +55,13 @@ data class PortainerStack(
     val isActive: Boolean get() = status == 1
 }
 
+data class StackOverview(val name: String, val managed: PortainerStack?, val containers: List<DockerContainer>) {
+    val runningCount: Int get() = containers.count { it.state == ContainerState.RUNNING }
+    val isExternal: Boolean get() = managed == null
+    val isActive: Boolean get() = managed?.isActive ?: (runningCount > 0)
+    val containsPortainer: Boolean get() = containers.any { it.isPortainer }
+}
+
 enum class ContainerAction(val path: String) { START("start"), STOP("stop"), RESTART("restart") }
 
 @Serializable

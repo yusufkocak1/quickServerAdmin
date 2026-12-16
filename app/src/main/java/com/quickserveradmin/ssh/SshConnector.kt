@@ -46,8 +46,8 @@ object SshConnector {
         } else {
             session.setConfig("PreferredAuthentications", "publickey")
         }
-        session.serverAliveInterval = 30_000
-        session.serverAliveCountMax = 3
+        session.serverAliveInterval = 15_000
+        session.serverAliveCountMax = 4
 
         try {
             session.connect(15_000)

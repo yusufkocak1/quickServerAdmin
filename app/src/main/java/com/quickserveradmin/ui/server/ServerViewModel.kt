@@ -16,6 +16,7 @@ import com.quickserveradmin.ssh.ShellSession
 import com.quickserveradmin.ssh.SshConnector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +37,8 @@ sealed interface ConnectionState {
     data class Connected(val fingerprint: String) : ConnectionState
     data class Failed(val message: String, val newFingerprint: String? = null) : ConnectionState
 }
+
+private val RECONNECT_DELAYS = listOf(500L, 3_000L, 10_000L)
 
 class ServerViewModel(application: Application, private val serverId: String) : AndroidViewModel(application) {
 
@@ -70,6 +73,12 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     val reachabilityChecked: StateFlow<Boolean> = _reachabilityChecked.asStateFlow()
 
     private var connectJob: Job? = null
+    private var watchdog: Job? = null
+    private val registryKey = "$serverId@${System.identityHashCode(this)}"
+    private val connections = (application as QsaApplication).connections
+
+    private val _reconnecting = MutableStateFlow(false)
+    val reconnecting: StateFlow<Boolean> = _reconnecting.asStateFlow()
 
     fun connectIfIdle() {
         val state = _connection.value
@@ -85,6 +94,8 @@ class ServerViewModel(application: Application, private val serverId: String) : 
 
     fun disconnect() {
         connectJob?.cancel()
+        watchdog?.cancel()
+        connections.unregister(registryKey)
         viewModelScope.launch(Dispatchers.IO) {
             closeConnection()
             _stats.value = null
@@ -129,15 +140,43 @@ class ServerViewModel(application: Application, private val serverId: String) : 
                 }
                 _files.value = SftpBrowser(connection.session, viewModelScope, getApplication<Application>().contentResolver)
                 _connection.value = ConnectionState.Connected(connection.hostKeyFingerprint)
+                connections.register(registryKey, target.name) { disconnect() }
+                startWatchdog(connection.session)
                 refreshStats()
                 terminalSize?.let { (cols, rows) -> shellMutex.withLock { openShell(cols, rows) } }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: HostKeyMismatchException) {
+                connections.unregister(registryKey)
                 _connection.value = ConnectionState.Failed(SshConnector.describe(e), e.actual)
             } catch (e: Exception) {
+                if (!_reconnecting.value) connections.unregister(registryKey)
                 _connection.value = ConnectionState.Failed(SshConnector.describe(e))
             }
+        }
+    }
+
+    private fun startWatchdog(activeSession: Session) {
+        watchdog?.cancel()
+        watchdog = viewModelScope.launch(Dispatchers.IO) {
+            while (activeSession.isConnected) delay(3_000)
+            if (session === activeSession) reconnectAfterDrop()
+        }
+    }
+
+    private suspend fun reconnectAfterDrop() {
+        _reconnecting.value = true
+        try {
+            for (wait in RECONNECT_DELAYS) {
+                delay(wait)
+                connect()
+                connectJob?.join()
+                if (_connection.value is ConnectionState.Connected) return
+            }
+            connections.unregister(registryKey)
+            _connection.value = ConnectionState.Failed("Bağlantı koptu ve yeniden bağlanılamadı.")
+        } finally {
+            _reconnecting.value = false
         }
     }
 
@@ -212,12 +251,6 @@ class ServerViewModel(application: Application, private val serverId: String) : 
             val shell = ShellSession(activeSession, cols, rows, viewModelScope)
             shell.start()
             _shell.value = shell
-            viewModelScope.launch {
-                shell.closed.first { it }
-                if (session?.isConnected != true && _connection.value is ConnectionState.Connected) {
-                    _connection.value = ConnectionState.Failed("Bağlantı koptu.")
-                }
-            }
         } catch (e: Exception) {
             _connection.value = ConnectionState.Failed(SshConnector.describe(e))
         }
@@ -234,6 +267,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     }
 
     override fun onCleared() {
+        connections.unregister(registryKey)
         val shell = _shell.value
         val files = _files.value
         val activeSession = session

@@ -68,7 +68,7 @@ import com.quickserveradmin.portainer.ContainerState
 import com.quickserveradmin.portainer.DockerContainer
 import com.quickserveradmin.portainer.PortainerClient
 import com.quickserveradmin.portainer.PortainerEndpoint
-import com.quickserveradmin.portainer.PortainerStack
+import com.quickserveradmin.portainer.StackOverview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -255,12 +255,14 @@ private fun EnvironmentView(
                 client = client,
                 endpointId = endpoint.id,
                 refreshKey = refreshTick + localTick,
-                onStart = { run("${it.name} başlatıldı") { client.startStack(it) } },
+                onStart = { run("${it.name} başlatıldı") { client.startStack(endpoint.id, it) } },
                 onStop = {
                     confirmation = PendingConfirmation(
                         title = it.name,
-                        message = "${it.name} stack'i durdurulsun mu? İçindeki tüm konteynerler duracak.",
-                        action = { client.stopStack(it) },
+                        message = "${it.name} stack'i durdurulsun mu? İçindeki tüm konteynerler duracak." + if (it.containsPortainer) {
+                            "\n\nDikkat: Bu stack Portainer'ın kendisini içeriyor. Durursa Portainer'a bu uygulamadan erişemezsin."
+                        } else "",
+                        action = { client.stopStack(endpoint.id, it) },
                         success = "${it.name} durduruldu",
                     )
                 },
@@ -350,24 +352,29 @@ private fun StackList(
     client: PortainerClient,
     endpointId: Int,
     refreshKey: Int,
-    onStart: (PortainerStack) -> Unit,
-    onStop: (PortainerStack) -> Unit,
+    onStart: (StackOverview) -> Unit,
+    onStop: (StackOverview) -> Unit,
 ) {
-    val (data, loading) = rememberPolling(endpointId, refreshKey, 10_000) { client.stacks().filter { it.endpointId == endpointId } }
+    val (data, loading) = rememberPolling(endpointId, refreshKey, 10_000) { client.stackOverview(endpointId) }
     Column(Modifier.fillMaxSize()) {
         if (loading && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         data?.exceptionOrNull()?.let { CenterMessage(it.message.orEmpty()); return }
         val stacks = data?.getOrNull() ?: return
         if (stacks.isEmpty()) {
-            CenterMessage("Bu ortamda Portainer ile kurulmuş stack yok.")
+            CenterMessage("Bu ortamda stack yok.")
             return
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(stacks.sortedBy { it.name.lowercase() }, key = { it.id }) { stack ->
+            items(stacks, key = { it.name }) { stack ->
                 ListItem(
                     leadingContent = { Dot(if (stack.isActive) RUNNING_COLOR else STOPPED_COLOR) },
                     headlineContent = { Text(stack.name) },
-                    supportingContent = { Text(if (stack.isActive) "Aktif" else "Durduruldu", style = MaterialTheme.typography.bodySmall) },
+                    supportingContent = {
+                        val state = if (stack.isActive) "Aktif" else "Durduruldu"
+                        val counts = "${stack.runningCount}/${stack.containers.size} konteyner çalışıyor"
+                        val origin = if (stack.isExternal) "\nPortainer dışında kurulmuş (docker compose)" else ""
+                        Text("$state · $counts$origin", style = MaterialTheme.typography.bodySmall)
+                    },
                     trailingContent = {
                         if (stack.isActive) {
                             IconButton(onClick = { onStop(stack) }) { Icon(Icons.Default.Stop, contentDescription = "Durdur") }

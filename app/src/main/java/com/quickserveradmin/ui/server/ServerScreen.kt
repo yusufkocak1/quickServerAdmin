@@ -1,6 +1,12 @@
 package com.quickserveradmin.ui.server
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +73,16 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     )
     val server by viewModel.server.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val reconnecting by viewModel.reconnecting.collectAsStateWithLifecycle()
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val context = LocalContext.current
+    LaunchedEffect(connection is ConnectionState.Connected) {
+        if (connection is ConnectionState.Connected && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     var tab by rememberSaveable { mutableStateOf(ServerTab.PANEL) }
     var openShortcut by remember { mutableStateOf<Shortcut?>(null) }
     var openInBrowser by remember { mutableStateOf(false) }
@@ -94,7 +110,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                         Text(
                             when (connection) {
                                 is ConnectionState.Idle -> "Bağlı değil"
-                                is ConnectionState.Connecting -> "Bağlanıyor…"
+                                is ConnectionState.Connecting -> if (reconnecting) "Bağlantı koptu, yeniden bağlanılıyor…" else "Bağlanıyor…"
                                 is ConnectionState.Connected -> "Bağlı · ${server?.username}@${server?.host}"
                                 is ConnectionState.Failed -> "Bağlantı yok"
                             },

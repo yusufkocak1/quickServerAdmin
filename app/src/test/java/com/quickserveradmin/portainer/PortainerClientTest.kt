@@ -126,6 +126,27 @@ class PortainerClientTest {
     }
 
     @Test
+    fun includesStacksDeployedOutsidePortainer() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        val overview = keyClient.stackOverview(endpoint).associateBy { it.name }
+        assertTrue(overview.keys.toString(), overview.keys.containsAll(listOf("webapp", "extproj")))
+        assertTrue(!overview.getValue("webapp").isExternal)
+        val external = overview.getValue("extproj")
+        assertTrue(external.isExternal)
+        assertEquals(2, external.containers.size)
+        assertEquals(2, external.runningCount)
+
+        keyClient.stopStack(endpoint, external)
+        val stopped = keyClient.stackOverview(endpoint).single { it.name == "extproj" }
+        assertEquals(0, stopped.runningCount)
+        assertTrue(!stopped.isActive)
+
+        keyClient.startStack(endpoint, stopped)
+        assertEquals(2, keyClient.stackOverview(endpoint).single { it.name == "extproj" }.runningCount)
+    }
+
+    @Test
     fun usesConscryptLikeAndroid() {
         assertEquals("Conscrypt", javax.net.ssl.SSLContext.getInstance("TLS").provider.name)
     }

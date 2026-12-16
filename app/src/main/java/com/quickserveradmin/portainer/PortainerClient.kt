@@ -43,6 +43,29 @@ class PortainerClient(
 
     suspend fun stacks(): List<PortainerStack> = get("api/stacks")
 
+    suspend fun stackOverview(endpointId: Int): List<StackOverview> {
+        val containers = containers(endpointId)
+        val managed = stacks().filter { it.endpointId == endpointId }
+        val byProject = containers.filter { it.stack != null }.groupBy { it.stack!!.lowercase() }
+        val managedItems = managed.map { StackOverview(it.name, it, byProject[it.name.lowercase()].orEmpty()) }
+        val managedNames = managed.map { it.name.lowercase() }.toSet()
+        val externalItems = byProject.filterKeys { it !in managedNames }
+            .map { (_, members) -> StackOverview(members.first().stack!!, null, members) }
+        return (managedItems + externalItems).sortedBy { it.name.lowercase() }
+    }
+
+    suspend fun startStack(endpointId: Int, stack: StackOverview) {
+        stack.managed?.let { return startStack(it) }
+        stack.containers.filter { it.state != ContainerState.RUNNING }
+            .forEach { containerAction(endpointId, it.id, ContainerAction.START) }
+    }
+
+    suspend fun stopStack(endpointId: Int, stack: StackOverview) {
+        stack.managed?.let { return stopStack(it) }
+        stack.containers.filter { it.state == ContainerState.RUNNING || it.state == ContainerState.RESTARTING }
+            .forEach { containerAction(endpointId, it.id, ContainerAction.STOP) }
+    }
+
     suspend fun containerAction(endpointId: Int, containerId: String, action: ContainerAction) {
         send("api/endpoints/$endpointId/docker/containers/$containerId/${action.path}", EMPTY_BODY)
     }
