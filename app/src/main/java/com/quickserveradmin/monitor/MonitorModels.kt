@@ -18,13 +18,35 @@ data class ServerCheck(
     val latencyMillis: Long? = null,
     val diskPercent: Int? = null,
     val memoryPercent: Int? = null,
+    val cpuPercent: Int? = null,
     val containers: List<ContainerSnapshot>? = null,
     val jenkins: List<JenkinsSnapshot>? = null,
     val errors: List<String> = emptyList(),
 )
 
 @Serializable
-data class MonitorState(val checks: Map<String, ServerCheck> = emptyMap())
+data class HistoryPoint(
+    val time: Long,
+    val reachable: Boolean,
+    val latencyMillis: Long? = null,
+    val cpuPercent: Int? = null,
+    val memoryPercent: Int? = null,
+    val diskPercent: Int? = null,
+)
+
+@Serializable
+data class MonitorState(
+    val checks: Map<String, ServerCheck> = emptyMap(),
+    val history: Map<String, List<HistoryPoint>> = emptyMap(),
+) {
+    fun record(check: ServerCheck, limit: Int = 48): MonitorState {
+        val point = HistoryPoint(check.checkedAt, check.reachable, check.latencyMillis, check.cpuPercent, check.memoryPercent, check.diskPercent)
+        val updated = (history[check.serverId].orEmpty() + point).takeLast(limit)
+        return copy(checks = checks + (check.serverId to check), history = history + (check.serverId to updated))
+    }
+
+    fun retain(ids: Set<String>) = copy(checks = checks.filterKeys { it in ids }, history = history.filterKeys { it in ids })
+}
 
 enum class AlertLevel { CRITICAL, WARNING, RECOVERED }
 

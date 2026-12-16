@@ -37,10 +37,10 @@ class MonitorWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val current = MonitorCollector.check(server)
             val previous = store.state.value.checks[server.id]
             MonitorRules.evaluate(server.monitoring, previous, current).forEach { notify(applicationContext, it) }
-            store.update { it.copy(checks = it.checks + (server.id to current)) }
+            store.update { it.record(current) }
         }
         val ids = monitored.map { it.id }.toSet()
-        store.update { state -> state.copy(checks = state.checks.filterKeys { it in ids }) }
+        store.update { it.retain(ids) }
         runCatching { ServerStatusWidget().updateAll(applicationContext) }
         return Result.success()
     }

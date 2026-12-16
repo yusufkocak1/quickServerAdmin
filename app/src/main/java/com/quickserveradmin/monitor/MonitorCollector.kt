@@ -28,6 +28,7 @@ object MonitorCollector {
         var session: Session? = null
         var diskPercent: Int? = null
         var memoryPercent: Int? = null
+        var cpuPercent: Int? = null
         var containers: List<ContainerSnapshot>? = null
         var builds: List<JenkinsSnapshot>? = null
         try {
@@ -42,6 +43,7 @@ object MonitorCollector {
                     .onSuccess { stats ->
                         if (stats.diskTotal > 0) diskPercent = (stats.diskUsed * 100 / stats.diskTotal).toInt()
                         if (stats.memTotal > 0) memoryPercent = (stats.memUsed * 100 / stats.memTotal).toInt()
+                        cpuPercent = (stats.load1 * 100 / stats.cpus.coerceAtLeast(1)).toInt().coerceIn(0, 100)
                     }
                     .onFailure { errors += "Kaynak: ${it.message}" }
             }
@@ -63,7 +65,7 @@ object MonitorCollector {
         } finally {
             session?.disconnect()
         }
-        ServerCheck(server.id, server.name, now, true, latency, diskPercent, memoryPercent, containers, builds, errors)
+        ServerCheck(server.id, server.name, now, true, latency, diskPercent, memoryPercent, cpuPercent, containers, builds, errors)
     }
 
     private fun baseUrl(shortcut: Shortcut, forwarder: PortForwarder?): String = when {

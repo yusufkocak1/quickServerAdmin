@@ -1,0 +1,77 @@
+package com.quickserveradmin.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.widget.FrameLayout
+import androidx.compose.ui.unit.DpSize
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.quickserveradmin.monitor.ContainerSnapshot
+import com.quickserveradmin.monitor.HistoryPoint
+import com.quickserveradmin.monitor.MonitorState
+import com.quickserveradmin.monitor.ServerCheck
+import com.quickserveradmin.monitor.ServerStatusWidget
+import com.quickserveradmin.monitor.WidgetContent
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.math.sin
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+class WidgetRenderTest {
+
+    private val now = 1_800_000_000_000L
+
+    private fun history(base: Int, phase: Double) = (0 until 32).map { i ->
+        HistoryPoint(now - (32 - i) * 900_000L, true, 30, (base + 18 * sin(i / 3.0 + phase)).toInt().coerceIn(2, 98), 60, 70)
+    }
+
+    private val state = MonitorState(
+        checks = mapOf(
+            "1" to ServerCheck("1", "Prod VDS", now - 120_000, true, 38, diskPercent = 82, memoryPercent = 67, cpuPercent = 21),
+            "2" to ServerCheck("2", "Staging", now - 120_000, true, 54, diskPercent = 93, memoryPercent = 41, cpuPercent = 64),
+            "3" to ServerCheck("3", "Yedek sunucu", now - 120_000, false),
+            "4" to ServerCheck("4", "CI runner", now - 120_000, true, 22, diskPercent = 40, memoryPercent = 35, cpuPercent = 12,
+                containers = listOf(ContainerSnapshot("web", "running"))),
+        ),
+        history = mapOf("1" to history(30, 0.0), "2" to history(60, 1.5), "4" to history(15, 3.0)),
+    )
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    private fun render(name: String, size: DpSize, data: MonitorState = state): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val result = GlanceRemoteViews().compose(context, size) { WidgetContent(data, now) }
+        val view = result.remoteViews.apply(context, FrameLayout(context))
+        val density = context.resources.displayMetrics.density
+        val width = (size.width.value * density).toInt()
+        val height = (size.height.value * density).toInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply { drawColor(0xFF2A2D36.toInt()) }.also { view.draw(it) }
+        val dir = File(System.getProperty("roborazzi.output.dir") ?: "build/widget").apply { mkdirs() }
+        File(dir, "widget_$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        Unit
+    }
+
+    @Test
+    fun small() = render("small", ServerStatusWidget.SMALL)
+
+    @Test
+    fun medium() = render("medium", ServerStatusWidget.MEDIUM)
+
+    @Test
+    fun large() = render("large", ServerStatusWidget.LARGE)
+
+    @Test
+    fun empty() = render("empty", ServerStatusWidget.MEDIUM, MonitorState())
+}

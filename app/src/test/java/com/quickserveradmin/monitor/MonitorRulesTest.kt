@@ -57,4 +57,17 @@ class MonitorRulesTest {
         assertEquals(setOf("jenkins:api", "jenkins:web"), MonitorRules.evaluate(settings, before, after).map { it.key }.toSet())
         assertTrue(MonitorRules.evaluate(settings, after, after).isEmpty())
     }
+
+    @Test
+    fun keepsBoundedHistoryAndDropsRemovedServers() {
+        var state = MonitorState()
+        repeat(60) { i -> state = state.record(ServerCheck("s1", "Prod", i.toLong(), true, cpuPercent = i)) }
+        state = state.record(ServerCheck("s2", "Eski", 0, true))
+        assertEquals(48, state.history.getValue("s1").size)
+        assertEquals(59, state.history.getValue("s1").last().cpuPercent)
+        assertEquals(12, state.history.getValue("s1").first().cpuPercent)
+        val retained = state.retain(setOf("s1"))
+        assertEquals(setOf("s1"), retained.checks.keys)
+        assertEquals(setOf("s1"), retained.history.keys)
+    }
 }
