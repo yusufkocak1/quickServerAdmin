@@ -110,6 +110,15 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
             JenkinsScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
         } else if (shortcut.type == ShortcutType.PORTAINER && !openInBrowser) {
             PortainerScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
+        } else if (shortcut.type == ShortcutType.GRAFANA && !openInBrowser) {
+            GrafanaScreen(viewModel, shortcut, onClose = close, onOpenWeb = { path ->
+                if (path != null) openShortcut = shortcut.copy(url = shortcut.url.trim().trimEnd('/') + path)
+                openInBrowser = true
+            })
+        } else if (shortcut.type == ShortcutType.UPTIME_KUMA && !openInBrowser) {
+            UptimeKumaScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
+        } else if (shortcut.type == ShortcutType.PROXY_MANAGER && !openInBrowser) {
+            NginxProxyManagerScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
         } else {
             ShortcutBrowser(viewModel = viewModel, shortcut = shortcut, onClose = close)
         }

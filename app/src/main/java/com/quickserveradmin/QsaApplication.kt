@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class QsaApplication : Application() {
+class QsaApplication : Application(), androidx.work.Configuration.Provider {
+
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
 
     lateinit var serverRepository: ServerRepository
         private set
@@ -37,7 +41,10 @@ class QsaApplication : Application() {
         com.quickserveradmin.monitor.MonitorWorker.createChannel(this)
         appScope.launch {
             serverRepository.awaitLoaded()
-            serverRepository.servers.collect { com.quickserveradmin.monitor.MonitorWorker.sync(this@QsaApplication, it) }
+            serverRepository.servers.collect { servers ->
+                runCatching { com.quickserveradmin.monitor.MonitorWorker.sync(this@QsaApplication, servers) }
+                    .onFailure { android.util.Log.w("QsaApplication", "Monitoring could not be scheduled", it) }
+            }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLock)
     }

@@ -45,7 +45,7 @@ android {
             test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             test.systemProperty("roborazzi.test.record", project.findProperty("recordScreenshots") ?: "false")
             test.systemProperty("roborazzi.output.dir", rootProject.file("docs/screenshots").path)
-            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN", "QSA_TEST_PORTAINER_URL", "QSA_TEST_PORTAINER_KEY").forEach { name ->
+            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN", "QSA_TEST_PORTAINER_URL", "QSA_TEST_PORTAINER_KEY", "QSA_TEST_GRAFANA_TOKEN", "QSA_TEST_KUMA_KEY").forEach { name ->
                 System.getenv(name)?.let { test.environment(name, it) }
             }
         }

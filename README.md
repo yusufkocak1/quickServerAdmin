@@ -14,6 +14,10 @@ VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
 - **Anahtar oluşturma**: Uygulama içinde ed25519 anahtar üretir, sunucuya eklenecek komutu kopyala/paylaş ile verir.
 - **Uygulama kısayolları**: Portainer, Jenkins, Grafana, Uptime Kuma, Nginx Proxy Manager veya herhangi bir web paneli için kısayol. Uygulama içi tarayıcıda açılır, kaydedilen bilgilerle otomatik giriş yapar. Dışarıya kapalı paneller SSH tüneli üzerinden açılabilir.
 - **Portainer (yerel)**: Portainer kısayolları API ile uygulama içinde açılır: ortamlar, stack'e göre gruplanmış konteynerler, başlat/durdur/yeniden başlat, canlı loglar, konteyner içinde terminal (exec), stack başlat/durdur (Portainer dışında docker compose ile kurulanlar dahil). Kullanıcı adı + parola veya API anahtarı (ptr_…) ile.
+- **Grafana / Uptime Kuma / Nginx Proxy Manager (yerel)**: Grafana sağlık durumu, uyarılar ve panolar; Uptime Kuma monitörleri, yanıt süreleri ve SSL süreleri; NPM proxy hostları, SSL durumu ve aç/kapa.
+- **Servisler (systemd)**: Servis listesi, durum, başlat/durdur/yeniden başlat, açılışta etkinleştirme ve journal logları (gerekirse sudo).
+- **İzleme ve bildirimler**: 15 dakikada bir erişim, disk, konteyner ve Jenkins kontrolü; durum değişince bildirim; ana ekran widget'ı.
+- **Hazır komutlar, çoklu terminal sekmesi, dosya düzenleyici, port yönlendirme, şifreli yedekleme** ve üç tema (Canlı, Material You, Kurumsal).
 - **Jenkins (yerel)**: Jenkins kısayolları REST API ile uygulama içinde açılır: iş listesi (klasör desteği), build geçmişi, parametreli build başlatma, canlı konsol çıktısı, build durdurma. İstenirse web arayüzüne geçilebilir.
 
 ## Derleme

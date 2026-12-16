@@ -240,10 +240,22 @@ internal fun ShortcutEditDialog(
                     when (type) {
                         ShortcutType.JENKINS -> "Jenkins hesabı"
                         ShortcutType.PORTAINER -> "Portainer hesabı"
+                        ShortcutType.GRAFANA -> "Grafana hesabı"
+                        ShortcutType.UPTIME_KUMA -> "Uptime Kuma erişimi"
+                        ShortcutType.PROXY_MANAGER -> "Nginx Proxy Manager hesabı"
                         else -> "Hızlı giriş (isteğe bağlı)"
                     },
                     style = MaterialTheme.typography.titleSmall,
                 )
+                val panelHelp = when (type) {
+                    ShortcutType.GRAFANA -> "Grafana uygulama içinde API ile açılır. Kullanıcı adını boş bırakıp servis hesabı token'ı (glsa_…) gir ya da kullanıcı adı + parola kullan. Token: Grafana → Administration → Service accounts."
+                    ShortcutType.UPTIME_KUMA -> "Uptime Kuma durumları /metrics üzerinden okunur. Kullanıcı adını boş bırakıp API anahtarını (uk…) gir: Uptime Kuma → Settings → API Keys."
+                    ShortcutType.PROXY_MANAGER -> "Nginx Proxy Manager uygulama içinde API ile açılır. Kullanıcı adı alanına giriş e-postanı, parola alanına parolanı yaz."
+                    else -> null
+                }
+                panelHelp?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (type == ShortcutType.PORTAINER) {
                     Text(
                         "Portainer uygulama içinde API ile açılır. Kullanıcı adı + parola gir ya da kullanıcı adını boş bırakıp " +
@@ -262,7 +274,7 @@ internal fun ShortcutEditDialog(
                 }
                 OutlinedTextField(
                     value = username, onValueChange = { username = it },
-                    label = { Text("Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(if (type == ShortcutType.PROXY_MANAGER) "E-posta" else "Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
@@ -271,6 +283,8 @@ internal fun ShortcutEditDialog(
                             when (type) {
                                 ShortcutType.JENKINS -> "API token veya parola"
                                 ShortcutType.PORTAINER -> "Parola veya API anahtarı"
+                                ShortcutType.GRAFANA -> "Token veya parola"
+                                ShortcutType.UPTIME_KUMA -> "API anahtarı"
                                 else -> "Parola"
                             },
                         )
