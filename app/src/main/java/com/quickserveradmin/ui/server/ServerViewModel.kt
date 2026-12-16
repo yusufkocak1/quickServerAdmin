@@ -348,6 +348,17 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         rules.filter { it.id in desiredForwards }.forEach(::activateForward)
     }
 
+    suspend fun systemd(): com.quickserveradmin.ssh.SystemdClient? {
+        if (!ensureConnected()) return null
+        val activeSession = session ?: return null
+        val target = repository.find(serverId) ?: return null
+        val sudoPassword = target.password.takeIf { target.authType == com.quickserveradmin.data.AuthType.PASSWORD && it.isNotEmpty() }
+        return com.quickserveradmin.ssh.SystemdClient(
+            activeSession,
+            com.quickserveradmin.ssh.Privileged(activeSession, isRoot = target.username == "root", sudoPassword = sudoPassword),
+        )
+    }
+
     fun changeFontSize(delta: Float) {
         fontSize.value = (fontSize.value + delta).coerceIn(8f, 24f)
     }

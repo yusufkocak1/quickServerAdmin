@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
@@ -58,7 +59,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.data.ShortcutType
 
-enum class ServerOverlay { PORTS }
+enum class ServerOverlay { PORTS, SERVICES }
 
 enum class ServerTab(val label: String, val icon: ImageVector) {
     PANEL("Panel", Icons.Default.Dashboard),
@@ -93,6 +94,10 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     when (overlay) {
         ServerOverlay.PORTS -> {
             PortForwardScreen(viewModel, onClose = { overlay = null })
+            return
+        }
+        ServerOverlay.SERVICES -> {
+            ServicesScreen(viewModel, onClose = { overlay = null })
             return
         }
         null -> Unit
@@ -175,6 +180,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                     tools = listOf(
                         DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) { tab = ServerTab.TERMINAL },
                         DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) { tab = ServerTab.FILES },
+                        DashboardTool("Servisler", "systemd", Icons.Default.SettingsSuggest) { overlay = ServerOverlay.SERVICES },
                         DashboardTool("Port yönlendirme", "SSH tünelleri", Icons.Default.SettingsEthernet) { overlay = ServerOverlay.PORTS },
                     ),
                     onOpenShortcut = { openShortcut = it },
