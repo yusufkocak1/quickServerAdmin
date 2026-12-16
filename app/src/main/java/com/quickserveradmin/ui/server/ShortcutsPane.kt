@@ -2,7 +2,11 @@ package com.quickserveradmin.ui.server
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Surface
+import com.quickserveradmin.ui.components.IconBadge
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -91,19 +95,18 @@ internal fun ShortcutCard(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .combinedClickable(enabled = enabled, onClick = onOpen, onLongClick = { menuOpen = true }),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    shortcut.type.icon,
-                    contentDescription = null,
-                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(32.dp),
-                )
+        Column(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                IconBadge(shortcut.type.icon)
                 Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }
@@ -122,24 +125,24 @@ internal fun ShortcutCard(
                     }
                 }
             }
-            Text(shortcut.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Text(shortcut.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                shortcut.url,
+                runCatching { java.net.URI(shortcut.url.trim()).let { it.host + if (it.port > 0) ":${it.port}" else "" } }.getOrDefault(shortcut.url),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (shortcut.useTunnel) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(" SSH tüneli", style = MaterialTheme.typography.labelSmall)
-                }
-                if (shortcut.hasCredentials && shortcut.autoLogin) {
-                    Text(
-                        if (shortcut.useTunnel) " · Otomatik giriş" else "Otomatik giriş",
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(" Tünel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (shortcut.type.hasNativeScreen) {
+                    Text("API", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("Web", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

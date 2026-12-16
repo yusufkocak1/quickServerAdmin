@@ -1,9 +1,10 @@
 package com.quickserveradmin.ui.servers
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,19 +19,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,58 +43,124 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.ui.components.AppCard
+import com.quickserveradmin.ui.components.EmptyState
+import com.quickserveradmin.ui.components.InitialsBadge
+import com.quickserveradmin.ui.components.SectionHeader
+import com.quickserveradmin.ui.components.StatusPill
+import com.quickserveradmin.ui.components.Tone
 import kotlinx.coroutines.launch
+
+data class ServerHealth(val text: String, val tone: Tone)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerListScreen(
     repository: ServerRepository,
+    health: Map<String, ServerHealth> = emptyMap(),
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val servers by repository.servers.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    ServerListContent(
+        servers = servers,
+        health = health,
+        onAdd = onAdd,
+        onEdit = onEdit,
+        onOpen = onOpen,
+        onSettings = onSettings,
+        onDelete = { scope.launch { repository.delete(it.id) } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ServerListContent(
+    servers: List<Server>,
+    health: Map<String, ServerHealth>,
+    onAdd: () -> Unit,
+    onEdit: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onSettings: () -> Unit,
+    onDelete: (Server) -> Unit,
+) {
     var pendingDelete by remember { mutableStateOf<Server?>(null) }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Sunucular") }) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAdd,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Sunucu Ekle") },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text("Sunucular") },
+                actions = {
+                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Ayarlar") }
+                },
+                scrollBehavior = scrollBehavior,
             )
+        },
+        floatingActionButton = {
+            if (servers.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = onAdd,
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Sunucu ekle") },
+                )
+            }
         },
     ) { padding ->
         if (servers.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "Henüz sunucu eklenmedi.\nSağ alttaki butonla ilk sunucunuzu ekleyin.",
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+            EmptyState(
+                icon = Icons.Default.Dns,
+                title = "Henüz sunucu yok",
+                message = "SSH bilgileriyle ilk sunucunu ekle. Bilgiler cihazda şifreli olarak saklanır.",
+                modifier = Modifier.padding(padding),
+                action = { Button(onClick = onAdd) { Text("Sunucu ekle") } },
+            )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item { SectionHeader("${servers.size} sunucu") }
                 items(servers, key = { it.id }) { server ->
                     ServerCard(
                         server = server,
+                        health = health[server.id],
                         onClick = { onOpen(server.id) },
                         onEdit = { onEdit(server.id) },
                         onDelete = { pendingDelete = server },
                     )
                 }
-                item { Spacer(Modifier.height(72.dp)) }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 88.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            "Kimlik bilgileri Android Keystore ile şifrelenir",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
             }
         }
     }
@@ -100,37 +169,42 @@ fun ServerListScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Sunucuyu sil") },
-            text = { Text("\"${server.name}\" silinsin mi? Kayıtlı kimlik bilgileri de silinecek.") },
+            text = { Text("\"${server.name}\" ve kayıtlı kimlik bilgileri silinecek.") },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { repository.delete(server.id) }
+                    onDelete(server)
                     pendingDelete = null
-                }) { Text("Sil") }
+                }) { Text("Sil", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Vazgeç") } },
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ServerCard(server: Server, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ServerCard(server: Server, health: ServerHealth?, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Default.Dns,
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(16.dp))
+    AppCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            InitialsBadge(server.name)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(server.name, style = MaterialTheme.typography.titleMedium)
+                Text(server.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${server.username}@${server.host}:${server.port}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "${server.username}@${server.host}" + if (server.port != 22) ":${server.port}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    health?.let { StatusPill(it.text, it.tone) }
+                    if (server.shortcuts.isNotEmpty()) StatusPill("${server.shortcuts.size} uygulama", Tone.NEUTRAL)
+                    if (server.monitoring.enabled) StatusPill("İzleniyor", Tone.INFO)
+                }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }

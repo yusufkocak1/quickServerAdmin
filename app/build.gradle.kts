@@ -35,11 +35,16 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
+            test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            test.systemProperty("roborazzi.test.record", project.findProperty("recordScreenshots") ?: "false")
+            test.systemProperty("roborazzi.output.dir", rootProject.file("docs/screenshots").path)
             listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN", "QSA_TEST_PORTAINER_URL", "QSA_TEST_PORTAINER_KEY").forEach { name ->
                 System.getenv(name)?.let { test.environment(name, it) }
             }
@@ -79,6 +84,11 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
 }

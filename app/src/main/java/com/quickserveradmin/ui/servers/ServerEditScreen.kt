@@ -62,6 +62,13 @@ import androidx.compose.ui.unit.dp
 import com.quickserveradmin.data.AuthType
 import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.ServerRepository
+import com.quickserveradmin.data.MonitoringSettings
+import com.quickserveradmin.ui.components.AppCard
+import com.quickserveradmin.ui.components.SectionHeader
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
 import com.quickserveradmin.ssh.SshKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,6 +91,12 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
     var passphrase by rememberSaveable { mutableStateOf(existing?.passphrase.orEmpty()) }
     var fingerprint by rememberSaveable { mutableStateOf(existing?.hostKeyFingerprint) }
     var showSecret by remember { mutableStateOf(false) }
+    val monitoring = existing?.monitoring ?: MonitoringSettings()
+    var monitoringEnabled by rememberSaveable { mutableStateOf(monitoring.enabled) }
+    var checkResources by rememberSaveable { mutableStateOf(monitoring.checkResources) }
+    var checkContainers by rememberSaveable { mutableStateOf(monitoring.checkContainers) }
+    var checkJenkins by rememberSaveable { mutableStateOf(monitoring.checkJenkins) }
+    var diskThreshold by rememberSaveable { mutableStateOf(monitoring.diskThresholdPercent) }
     var generating by remember { mutableStateOf(false) }
     var confirmOverwrite by remember { mutableStateOf(false) }
     var generationError by remember { mutableStateOf<String?>(null) }
@@ -129,6 +142,13 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
             privateKey = if (authType == AuthType.PRIVATE_KEY) privateKey else "",
             passphrase = if (authType == AuthType.PRIVATE_KEY) passphrase else "",
             hostKeyFingerprint = if (existing != null && existing.host != host.trim()) null else fingerprint,
+            monitoring = MonitoringSettings(
+                enabled = monitoringEnabled,
+                diskThresholdPercent = diskThreshold,
+                checkResources = checkResources,
+                checkContainers = checkContainers,
+                checkJenkins = checkJenkins,
+            ),
         )
         scope.launch {
             repository.save(server)
@@ -165,6 +185,7 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SectionHeader("Bağlantı")
             OutlinedTextField(
                 value = name, onValueChange = { name = it },
                 label = { Text("Görünen ad") }, placeholder = { Text("Örn. Prod VDS") },
@@ -195,7 +216,7 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
 
-            Text("Kimlik doğrulama", style = MaterialTheme.typography.titleSmall)
+            SectionHeader("Kimlik doğrulama")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 AuthType.entries.forEachIndexed { index, type ->
                     SegmentedButton(
@@ -255,13 +276,35 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
                 publicKey?.let { PublicKeyCard(it) }
             }
 
-            fingerprint?.let {
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Kayıtlı sunucu anahtarı", style = MaterialTheme.typography.titleSmall)
-                        Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-                        TextButton(onClick = { fingerprint = null }) { Text("Anahtarı sıfırla") }
+            SectionHeader("İzleme ve bildirimler")
+            AppCard {
+                ToggleRow("Bu sunucuyu izle", "Arka planda düzenli kontrol edilir, sorun olursa bildirim gelir.", monitoringEnabled) {
+                    monitoringEnabled = it
+                }
+                if (monitoringEnabled) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    ToggleRow("Disk ve bellek", "Disk eşiği aşılınca uyar (SSH ile bağlanır).", checkResources) { checkResources = it }
+                    if (checkResources) {
+                        Text("Disk uyarı eşiği: %$diskThreshold", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = diskThreshold.toFloat(),
+                            onValueChange = { diskThreshold = it.toInt() },
+                            valueRange = 50f..99f,
+                        )
                     }
+                    ToggleRow("Konteynerler", "Portainer kısayolu varsa, duran veya sürekli yeniden başlayan konteynerleri bildir.", checkContainers) {
+                        checkContainers = it
+                    }
+                    ToggleRow("Jenkins", "Jenkins kısayolu varsa, başarısız olan build'leri bildir.", checkJenkins) { checkJenkins = it }
+                }
+            }
+
+            fingerprint?.let {
+                SectionHeader("Güvenlik")
+                AppCard {
+                    Text("Kayıtlı sunucu anahtarı", style = MaterialTheme.typography.titleSmall)
+                    Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                    TextButton(onClick = { fingerprint = null }) { Text("Anahtarı sıfırla") }
                 }
             }
 
@@ -319,5 +362,16 @@ private fun PublicKeyCard(publicKey: String) {
             Text("Açık anahtar", style = MaterialTheme.typography.labelMedium)
             SelectionContainer { Text(publicKey, style = monospace) }
         }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

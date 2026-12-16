@@ -21,6 +21,7 @@ import com.quickserveradmin.ui.lock.LockUiState
 import com.quickserveradmin.ui.server.ServerScreen
 import com.quickserveradmin.ui.servers.ServerEditScreen
 import com.quickserveradmin.ui.servers.ServerListScreen
+import com.quickserveradmin.ui.settings.SettingsScreen
 
 @Composable
 fun QsaApp(
@@ -50,6 +51,7 @@ private fun AppNavigation(repository: ServerRepository) {
                 onAdd = { navController.navigate("edit") },
                 onEdit = { navController.navigate("edit?id=$it") },
                 onOpen = { navController.navigate("server/$it") },
+                onSettings = { navController.navigate("settings") },
             )
         }
         composable(
@@ -61,6 +63,9 @@ private fun AppNavigation(repository: ServerRepository) {
                 serverId = entry.arguments?.getString("id"),
                 onDone = { navController.popBackStack() },
             )
+        }
+        composable("settings") {
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
         composable("server/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             ServerScreen(

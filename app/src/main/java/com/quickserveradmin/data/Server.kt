@@ -19,4 +19,24 @@ data class Server(
     val passphrase: String = "",
     val hostKeyFingerprint: String? = null,
     val shortcuts: List<Shortcut> = emptyList(),
+    val monitoring: MonitoringSettings = MonitoringSettings(),
+    val portForwards: List<PortForwardRule> = emptyList(),
+)
+
+@Serializable
+data class MonitoringSettings(
+    val enabled: Boolean = false,
+    val diskThresholdPercent: Int = 90,
+    val checkResources: Boolean = true,
+    val checkContainers: Boolean = true,
+    val checkJenkins: Boolean = true,
+)
+
+@Serializable
+data class PortForwardRule(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val localPort: Int,
+    val remoteHost: String = "localhost",
+    val remotePort: Int,
 )

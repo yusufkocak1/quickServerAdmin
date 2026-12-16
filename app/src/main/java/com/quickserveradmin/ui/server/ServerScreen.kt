@@ -160,7 +160,10 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                     viewModel = viewModel,
                     server = server,
                     connection = connection,
-                    onOpenTab = { tab = it },
+                    tools = listOf(
+                        DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) { tab = ServerTab.TERMINAL },
+                        DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) { tab = ServerTab.FILES },
+                    ),
                     onOpenShortcut = { openShortcut = it },
                     onOpenShortcutWeb = {
                         openInBrowser = true

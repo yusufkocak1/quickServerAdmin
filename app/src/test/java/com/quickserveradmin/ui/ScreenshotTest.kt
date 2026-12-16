@@ -1,0 +1,113 @@
+package com.quickserveradmin.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.quickserveradmin.data.MonitoringSettings
+import com.quickserveradmin.data.Server
+import com.quickserveradmin.data.Shortcut
+import com.quickserveradmin.data.ShortcutType
+import com.quickserveradmin.ssh.ServerStats
+import com.quickserveradmin.ui.components.Tone
+import com.quickserveradmin.ui.lock.LockScreen
+import com.quickserveradmin.ui.lock.LockUiState
+import com.quickserveradmin.ui.server.ConnectionState
+import com.quickserveradmin.ui.server.DashboardContent
+import com.quickserveradmin.ui.server.DashboardTool
+import com.quickserveradmin.ui.servers.ServerHealth
+import com.quickserveradmin.ui.servers.ServerListContent
+import com.quickserveradmin.ui.theme.QsaTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xxhdpi")
+class ScreenshotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val servers = listOf(
+        Server(
+            id = "1", name = "Prod VDS", host = "185.12.40.7", username = "root",
+            shortcuts = listOf(
+                Shortcut(name = "Portainer", type = ShortcutType.PORTAINER, url = "https://localhost:9443", useTunnel = true),
+                Shortcut(name = "Jenkins", type = ShortcutType.JENKINS, url = "https://ci.example.com"),
+                Shortcut(name = "Grafana", type = ShortcutType.GRAFANA, url = "http://185.12.40.7:3000"),
+            ),
+            monitoring = MonitoringSettings(enabled = true),
+        ),
+        Server(id = "2", name = "Staging", host = "staging.example.com", port = 2222, username = "deploy"),
+        Server(id = "3", name = "Yedek sunucu", host = "10.0.0.5", username = "admin"),
+    )
+
+    private fun capture(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent {
+            QsaTheme(darkOverride = dark) {
+                Surface(color = MaterialTheme.colorScheme.background) { content() }
+            }
+        }
+        compose.onRoot().captureRoboImage("${System.getProperty("roborazzi.output.dir")}/$name.png")
+    }
+
+    @Test
+    fun serverList() = capture("01_server_list") {
+        ServerListContent(
+            servers = servers,
+            health = mapOf("1" to ServerHealth("Çevrimiçi", Tone.SUCCESS), "2" to ServerHealth("Disk %92", Tone.WARNING), "3" to ServerHealth("Erişilemiyor", Tone.DANGER)),
+            onAdd = {}, onEdit = {}, onOpen = {}, onSettings = {}, onDelete = {},
+        )
+    }
+
+    @Test
+    fun serverListDark() = capture("02_server_list_dark", dark = true) {
+        ServerListContent(
+            servers = servers,
+            health = mapOf("1" to ServerHealth("Çevrimiçi", Tone.SUCCESS)),
+            onAdd = {}, onEdit = {}, onOpen = {}, onSettings = {}, onDelete = {},
+        )
+    }
+
+    @Test
+    fun emptyServerList() = capture("03_empty") {
+        ServerListContent(emptyList(), emptyMap(), {}, {}, {}, {}, {})
+    }
+
+    @Test
+    fun lock() = capture("04_lock") { LockScreen(LockUiState(), {}, {}) }
+
+    @Test
+    fun dashboardLight() = capture("05_dashboard") { DashboardSample() }
+
+    @Test
+    fun dashboardDark() = capture("06_dashboard_dark", dark = true) { DashboardSample() }
+
+    @Composable
+    private fun DashboardSample() {
+        DashboardContent(
+            server = servers.first(),
+            connection = ConnectionState.Connected("SHA256:abc"),
+            stats = Result.success(
+                ServerStats("prod-vds", "Ubuntu 24.04.1 LTS", 0.84, 4, 8_000_000_000, 2_600_000_000, 80_000_000_000, 66_000_000_000, 1_200_000, 9),
+            ),
+            reachabilityMillis = 38,
+            reachabilityChecked = true,
+            tools = listOf(
+                DashboardTool("Terminal", "SSH oturumu", Icons.Default.Terminal) {},
+                DashboardTool("Dosyalar", "SFTP gezgini", Icons.Default.Folder) {},
+            ),
+            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {},
+        )
+    }
+}
