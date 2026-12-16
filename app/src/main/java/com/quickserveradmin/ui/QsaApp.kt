@@ -56,7 +56,14 @@ private fun AppNavigation(repository: ServerRepository) {
     val app = LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication
     val snippetRepository = app.snippets
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = "servers") {
+    NavHost(
+        navController = navController,
+        startDestination = "servers",
+        enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) },
+        exitTransition = { androidx.compose.animation.ExitTransition.None },
+        popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+        popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+    ) {
         composable("servers") {
             val monitorState by app.monitorStore.state.collectAsStateWithLifecycle()
             ServerListScreen(

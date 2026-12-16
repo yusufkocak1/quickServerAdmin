@@ -77,7 +77,7 @@ fun AppCard(
     )
     val border = when {
         style == AppStyle.MATRIX -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-        style == AppStyle.MIDNIGHT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        style == AppStyle.MIDNIGHT -> BorderStroke(1.dp, Color(0x14FFFFFF))
         style.outlinedCards -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         else -> null
     }
@@ -99,13 +99,14 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     val scheme = MaterialTheme.colorScheme
     val background = when (style) {
         AppStyle.VIVID -> Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFDB2777)))
-        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(Color(0xFF3730A3), Color(0xFF6D28D9), Color(0xFFBE185D)))
+        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(Color(0x332A2670), Color(0x1AFFFFFF), Color(0x0FFFFFFF)))
         AppStyle.MATRIX -> Brush.verticalGradient(listOf(Color(0xFF001A08), Color.Black))
         AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(scheme.primaryContainer, scheme.secondaryContainer))
         AppStyle.CORPORATE -> Brush.linearGradient(listOf(scheme.surfaceContainerLowest, scheme.surfaceContainerLowest))
     }
     val contentColor = when (style) {
-        AppStyle.VIVID, AppStyle.MIDNIGHT -> Color.White
+        AppStyle.VIVID -> Color.White
+        AppStyle.MIDNIGHT -> scheme.onSurface
         AppStyle.MATRIX -> MatrixGreen
         AppStyle.MATERIAL_YOU -> scheme.onPrimaryContainer
         AppStyle.CORPORATE -> scheme.onSurface
@@ -118,6 +119,10 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
                 when (style) {
                     AppStyle.CORPORATE -> Modifier.border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large)
                     AppStyle.MATRIX -> Modifier.border(1.dp, MatrixGreen.copy(alpha = 0.6f), MaterialTheme.shapes.large)
+                    AppStyle.MIDNIGHT -> Modifier.border(
+                        BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0xAA6366F1), Color(0x557C3AED), Color(0x88DB2777)))),
+                        MaterialTheme.shapes.large,
+                    )
                     else -> Modifier
                 },
             ),

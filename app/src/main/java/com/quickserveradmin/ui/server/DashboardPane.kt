@@ -279,11 +279,13 @@ private fun StatusCard(
                     val arc = when {
                         vivid -> Color.White
                         appStyle == AppStyle.MATRIX -> com.quickserveradmin.ui.theme.MatrixGreen
+                        appStyle == AppStyle.MIDNIGHT -> com.quickserveradmin.ui.theme.MidnightLavender
                         else -> MaterialTheme.colorScheme.primary
                     }
                     val track = when {
                         vivid -> Color.White.copy(alpha = 0.22f)
                         appStyle == AppStyle.MATRIX -> com.quickserveradmin.ui.theme.MatrixGreen.copy(alpha = 0.18f)
+                        appStyle == AppStyle.MIDNIGHT -> com.quickserveradmin.ui.theme.MidnightLavender.copy(alpha = 0.2f)
                         else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
                     }
                     val context = LocalContext.current

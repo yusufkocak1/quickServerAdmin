@@ -113,6 +113,9 @@ class ScreenshotTest {
     fun styleMidnightTerminal() = themedTerminal("style_midnight_3_terminal", AppStyle.MIDNIGHT)
 
     @Test
+    fun styleMidnightLock() = capture("style_midnight_4_lock", style = AppStyle.MIDNIGHT) { LockScreen(LockUiState(), {}, {}) }
+
+    @Test
     fun styleMatrixList() = capture("style_matrix_1_list", style = AppStyle.MATRIX) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
 
     @Test

@@ -11,6 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -101,7 +104,7 @@ enum class AppStyle(val label: String, val description: String) {
     CORPORATE("Kurumsal", "Sade lacivert, çerçeveli kartlar");
 
     val alwaysDark: Boolean get() = this == MIDNIGHT || this == MATRIX
-    val gradientHero: Boolean get() = this == VIVID || this == MIDNIGHT
+    val gradientHero: Boolean get() = this == VIVID
     val coloredAccents: Boolean get() = this == VIVID || this == MIDNIGHT
     val outlinedCards: Boolean get() = this == CORPORATE || this == MATRIX
     val hasHero: Boolean get() = this != CORPORATE
@@ -167,6 +170,14 @@ private val VividDark = darkColorScheme(
     onErrorContainer = Color(0xFFFDE4E4),
 )
 
+val MidnightLavender = Color(0xFFA5A3FF)
+
+val MidnightBackdrop = Brush.verticalGradient(
+    0f to Color(0xFF1E1B4B),
+    0.38f to Color(0xFF0A0A12),
+    1f to Color.Black,
+)
+
 private val MidnightColors = darkColorScheme(
     primary = Color(0xFFA5A3FF),
     onPrimary = Color(0xFF14104A),
@@ -177,19 +188,19 @@ private val MidnightColors = darkColorScheme(
     secondaryContainer = Color(0xFF2E1C55),
     onSecondaryContainer = Color(0xFFEFE7FD),
     tertiary = Color(0xFFF472B6),
-    background = Color.Black,
+    background = Color.Transparent,
     onBackground = Color(0xFFECECF4),
-    surface = Color.Black,
+    surface = Color.Transparent,
     onSurface = Color(0xFFECECF4),
-    surfaceVariant = Color(0xFF1A1A24),
+    surfaceVariant = Color(0x26FFFFFF),
     onSurfaceVariant = Color(0xFF9EA0B8),
-    surfaceContainerLowest = Color(0xFF0D0D14),
-    surfaceContainerLow = Color(0xFF101018),
-    surfaceContainer = Color(0xFF14141D),
-    surfaceContainerHigh = Color(0xFF1A1A25),
-    surfaceContainerHighest = Color(0xFF21212D),
+    surfaceContainerLowest = Color(0x14FFFFFF),
+    surfaceContainerLow = Color(0xFF15151F),
+    surfaceContainer = Color(0xFF17171F),
+    surfaceContainerHigh = Color(0xFF1C1C27),
+    surfaceContainerHighest = Color(0xFF23232F),
     outline = Color(0xFF5E6078),
-    outlineVariant = Color(0xFF1E1E2A),
+    outlineVariant = Color(0x1FFFFFFF),
     error = Color(0xFFF87171),
     errorContainer = Color(0xFF4A1515),
     onErrorContainer = Color(0xFFFDE4E4),
@@ -347,7 +358,25 @@ fun QsaTheme(
             colorScheme = colors,
             typography = if (style == AppStyle.MATRIX) MatrixTypography else AppTypography,
             shapes = shapes,
-            content = content,
-        )
+        ) {
+            if (style == AppStyle.MIDNIGHT) {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.fillMaxSize().background(Color.Black).background(MidnightBackdrop),
+                ) { content() }
+            } else {
+                content()
+            }
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.Modifier.opaqueAppBackground(): androidx.compose.ui.Modifier {
+    val style = LocalAppStyle.current
+    val background = MaterialTheme.colorScheme.background
+    return when {
+        style == AppStyle.MIDNIGHT -> this.background(Color.Black).background(MidnightBackdrop)
+        background.alpha < 1f -> this.background(Color.Black)
+        else -> this.background(background)
     }
 }

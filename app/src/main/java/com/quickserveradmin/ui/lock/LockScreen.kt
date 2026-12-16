@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.quickserveradmin.ui.components.IconBadge
+import com.quickserveradmin.ui.theme.opaqueAppBackground
 
 data class LockUiState(
     val error: String? = null,
@@ -40,7 +41,7 @@ fun LockScreen(
 ) {
     LaunchedEffect(Unit) { onUnlockRequest() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize().opaqueAppBackground(), color = androidx.compose.ui.graphics.Color.Transparent) {
         Column(
             modifier = Modifier.fillMaxSize().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
