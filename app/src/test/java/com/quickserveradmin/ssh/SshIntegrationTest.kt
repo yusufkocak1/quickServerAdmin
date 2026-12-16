@@ -231,6 +231,31 @@ class SshIntegrationTest {
     }
 
     @Test
+    fun runsCommandsWithExitCodesAndPrivilegeEscalation() {
+        val session = SshConnector.connect(passwordServer).session
+        try {
+            val ok = RemoteCommand.run(session, "printf 'çıktı'; printf 'hata' >&2; exit 3")
+            assertEquals(3, ok.exitCode)
+            assertEquals("çıktı", ok.stdout)
+            assertEquals("hata", ok.stderr)
+            assertEquals("girdi", RemoteCommand.run(session, "cat", stdin = "girdi").stdout)
+            assertEquals("it's", RemoteCommand.run(session, "printf %s " + RemoteCommand.quote("it's")).stdout)
+
+            val withPassword = Privileged(session, isRoot = false, sudoPassword = "Test1234!").run("id -u")
+            assertEquals(withPassword.stderr, "0", withPassword.stdout.trim())
+
+            val wrongPassword = Privileged(session, isRoot = false, sudoPassword = "wrong").run("id -u")
+            assertEquals("sudo parolayı kabul etmedi.", Privileged.describeFailure(wrongPassword))
+
+            ProcessBuilder("sudo", "-K", "-u", "qsatest").start().waitFor()
+            val noPassword = Privileged(session, isRoot = false, sudoPassword = null).run("id -u")
+            assertTrue(Privileged.describeFailure(noPassword), Privileged.describeFailure(noPassword).contains("root yetkisi"))
+        } finally {
+            session.disconnect()
+        }
+    }
+
+    @Test
     fun rsaPemKeyLogsIn() {
         val server = passwordServer.copy(
             authType = AuthType.PRIVATE_KEY,
