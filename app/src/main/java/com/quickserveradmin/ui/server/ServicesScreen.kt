@@ -296,8 +296,9 @@ private fun ServiceDetailScreen(client: SystemdClient, service: SystemdService, 
                     logError != null -> Text(logError.orEmpty(), color = Color(0xFFF87171))
                     logs == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     else -> LazyColumn(state = logState) {
-                        items(logs.orEmpty().size) { index ->
-                            Text(logs!![index], color = Color(0xFFD4D4D4), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
+                        val visibleLogs = logs.orEmpty()
+                        items(visibleLogs.size) { index ->
+                            Text(visibleLogs.getOrNull(index) ?: return@items, color = Color(0xFFD4D4D4), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
                         }
                     }
                 }

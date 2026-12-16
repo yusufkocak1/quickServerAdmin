@@ -200,8 +200,78 @@ class PortainerClientTest {
     }
 
     @Test
+    fun readsContainerStats() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        val worker = keyClient.containers(endpoint).single { it.name == "webapp-worker-1" }
+        val stats = keyClient.stats(endpoint, worker.id)
+        assertTrue(stats.toString(), stats.memoryUsed > 0 && stats.memoryLimit > stats.memoryUsed)
+        assertTrue(stats.toString(), stats.cpuPercent >= 0.0 && stats.cpuPercent < 400.0)
+    }
+
+    @Test
+    fun prunesOnlyUnusedImages() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        ProcessBuilder("docker", "commit", "lonely-tty", "qsa-unused:1").start().waitFor()
+        val before = keyClient.images(endpoint)
+        assertTrue(before.any { it.title == "qsa-unused:1" })
+        val result = keyClient.pruneUnusedImages(endpoint)
+        val after = keyClient.images(endpoint).map { it.title }
+        assertTrue(after.toString(), "qsa-unused:1" !in after)
+        assertTrue(after.toString(), after.containsAll(listOf("nginx:alpine", "alpine:latest", "portainer/portainer-ce:latest")))
+        assertTrue(result.deleted.orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun editsAndRedeploysStackComposeFile() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        val stack = keyClient.stacks().single { it.name == "webapp" }
+        assertTrue(!stack.isGit)
+        val original = keyClient.stackFile(stack)
+        assertTrue(original, original.contains("nginx:alpine"))
+        val edited = original.replace("    image: nginx:alpine\n", "    image: nginx:alpine\n    environment:\n      QSA_MARKER: \"düzenlendi\"\n")
+        val oldId = keyClient.containers(endpoint).single { it.name == "webapp-web-1" }.id
+        try {
+            keyClient.updateStack(stack, edited)
+            assertEquals(edited, keyClient.stackFile(stack))
+            val deadline = System.currentTimeMillis() + 60_000
+            var web = keyClient.containers(endpoint).singleOrNull { it.name == "webapp-web-1" }
+            while ((web == null || web.id == oldId || web.state != ContainerState.RUNNING) && System.currentTimeMillis() < deadline) {
+                delay(500)
+                web = keyClient.containers(endpoint).singleOrNull { it.name == "webapp-web-1" }
+            }
+            web!!
+            val env = keyClient.execOutput(endpoint, web.id)
+            assertTrue(env, env.contains("QSA_MARKER=düzenlendi"))
+        } finally {
+            val deadline = System.currentTimeMillis() + 60_000
+            while (true) {
+                val restored = runCatching { keyClient.updateStack(stack, original) }
+                if (restored.isSuccess || System.currentTimeMillis() > deadline) break
+                assertEquals(409, (restored.exceptionOrNull() as? PortainerException)?.code)
+                delay(1_000)
+            }
+        }
+    }
+
+    @Test
     fun usesConscryptLikeAndroid() {
         assertEquals("Conscrypt", javax.net.ssl.SSLContext.getInstance("TLS").provider.name)
+    }
+
+    private suspend fun PortainerClient.execOutput(endpoint: Int, containerId: String): String {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        val session = ContainerExecSession(this, endpoint, containerId, 200, 40, scope)
+        session.start()
+        session.send("env | grep QSA\r")
+        val deadline = System.currentTimeMillis() + 5_000
+        fun text() = session.snapshot.value.screen.joinToString("\n") { it.text }
+        while (!text().contains("QSA_MARKER=") && System.currentTimeMillis() < deadline) delay(100)
+        session.close()
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        return text()
     }
 
     private fun requirePortainer() = assumeTrue("QSA_TEST_PORTAINER_URL not set", url != null && apiKey != null)

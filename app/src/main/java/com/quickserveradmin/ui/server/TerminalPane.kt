@@ -326,8 +326,9 @@ private fun TerminalOutput(
 ) {
     val snapshot by shell.snapshot.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val scrollbackSize = snapshot.scrollback.size
-    val total = scrollbackSize + snapshot.screen.size
+    val frame = snapshot
+    val lines = remember(frame) { frame.scrollback + frame.screen }
+    val total = lines.size
 
     LaunchedEffect(snapshot.version, followOutput) {
         if (followOutput && total > 0) listState.scrollToItem(total - 1)
@@ -340,7 +341,7 @@ private fun TerminalOutput(
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         items(total) { index ->
-            val line = if (index < scrollbackSize) snapshot.scrollback[index] else snapshot.screen[index - scrollbackSize]
+            val line = lines.getOrNull(index) ?: return@items
             Text(
                 text = line,
                 style = style,

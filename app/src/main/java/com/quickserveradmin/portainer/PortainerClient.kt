@@ -68,6 +68,36 @@ class PortainerClient(
             .forEach { containerAction(endpointId, it.id, ContainerAction.STOP) }
     }
 
+    suspend fun stats(endpointId: Int, containerId: String): ContainerStats {
+        val raw = get<RawStats>("api/endpoints/$endpointId/docker/containers/$containerId/stats?stream=false")
+        return computeStats(raw)
+    }
+
+    suspend fun images(endpointId: Int): List<DockerImage> =
+        get<List<DockerImage>>("api/endpoints/$endpointId/docker/images/json").sortedByDescending { it.size }
+
+    suspend fun usedImageIds(endpointId: Int): Set<String> =
+        get<List<RawContainerImage>>("api/endpoints/$endpointId/docker/containers/json?all=1").map { it.imageId }.toSet()
+
+    suspend fun pruneUnusedImages(endpointId: Int): PruneResult = withContext(Dispatchers.IO) {
+        val filters = java.net.URLEncoder.encode("{\"dangling\":[\"false\"]}", "UTF-8")
+        authorized { request("api/endpoints/$endpointId/docker/images/prune?filters=$filters").post(EMPTY_BODY).build() }
+            .use { json.decodeFromString<PruneResult>(it.body?.string().orEmpty()) }
+    }
+
+    suspend fun stackFile(stack: PortainerStack): String = get<StackFile>("api/stacks/${stack.id}/file").content
+
+    suspend fun updateStack(stack: PortainerStack, content: String, pullImage: Boolean = false) = withContext(Dispatchers.IO) {
+        val request = StackUpdateRequest(content, stack.env.orEmpty(), pullImage = pullImage)
+        val body = json.encodeToString(StackUpdateRequest.serializer(), request).toRequestBody(JSON)
+        authorized { request("api/stacks/${stack.id}?endpointId=${stack.endpointId}").put(body).build() }.close()
+    }
+
+    suspend fun redeployGitStack(stack: PortainerStack, pullImage: Boolean = false) = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(GitRedeployRequest.serializer(), GitRedeployRequest(stack.env.orEmpty(), pullImage = pullImage)).toRequestBody(JSON)
+        authorized { request("api/stacks/${stack.id}/git/redeploy?endpointId=${stack.endpointId}").put(body).build() }.close()
+    }
+
     suspend fun containerAction(endpointId: Int, containerId: String, action: ContainerAction) {
         send("api/endpoints/$endpointId/docker/containers/$containerId/${action.path}", EMPTY_BODY)
     }
@@ -148,12 +178,35 @@ class PortainerClient(
                 "Portainer isteği reddetti (403)."
             }
             404 -> "Portainer'da bulunamadı."
+            409 -> if (detail?.details?.contains("in progress", ignoreCase = true) == true) {
+                "Bu stack için başka bir dağıtım sürüyor, biraz sonra tekrar dene."
+            } else {
+                "Portainer işlemi reddetti (çakışma)"
+            }
             else -> "Portainer HTTP ${response.code}"
         } + (detail?.message?.takeIf { it.isNotBlank() && response.code != 403 }?.let { ": $it" } ?: "")
         throw PortainerException(message, response.code)
     }
 
+    @kotlinx.serialization.Serializable
+    internal data class RawContainerImage(@kotlinx.serialization.SerialName("ImageID") val imageId: String = "")
+
     companion object {
+        internal fun computeStats(raw: RawStats): ContainerStats {
+            val cpuDelta = (raw.cpu.usage.total - raw.precpu.usage.total).toDouble()
+            val systemDelta = (raw.cpu.system - raw.precpu.system).toDouble()
+            val cpus = raw.cpu.onlineCpus.takeIf { it > 0 } ?: raw.cpu.usage.perCpu?.size ?: 1
+            val cpuPercent = if (cpuDelta > 0 && systemDelta > 0) cpuDelta / systemDelta * cpus * 100.0 else 0.0
+            val cache = raw.memory.stats["inactive_file"] ?: raw.memory.stats["total_inactive_file"] ?: raw.memory.stats["cache"] ?: 0
+            return ContainerStats(
+                cpuPercent = cpuPercent,
+                memoryUsed = (raw.memory.usage - cache).coerceAtLeast(0),
+                memoryLimit = raw.memory.limit,
+                networkRx = raw.networks?.values?.sumOf { it.rx } ?: 0,
+                networkTx = raw.networks?.values?.sumOf { it.tx } ?: 0,
+            )
+        }
+
         private val JSON = "application/json".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody()
         private val ANSI_ESCAPE = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")

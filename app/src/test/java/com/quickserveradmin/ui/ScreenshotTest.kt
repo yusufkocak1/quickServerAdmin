@@ -162,6 +162,22 @@ class ScreenshotTest {
     }
 
     @Test
+    fun terminalSurvivesRepeatedResizes() {
+        val session = FakeSession(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        compose.setContent {
+            QsaTheme(darkOverride = false, useDynamicColor = false) {
+                com.quickserveradmin.ui.server.TerminalView(shell = session, fontSize = 12f, onSizeChanged = { _, _ -> }, onRestart = {})
+            }
+        }
+        repeat(40) { round ->
+            session.resize(60, if (round % 2 == 0) 12 else 30)
+            session.show("satır $round\r\n".repeat(5))
+            Thread.sleep(25)
+            compose.waitForIdle()
+        }
+    }
+
+    @Test
     fun snippets() {
         val repository = com.quickserveradmin.data.SnippetRepository(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         val deadline = System.currentTimeMillis() + 5_000

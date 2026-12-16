@@ -51,9 +51,83 @@ data class PortainerStack(
     @SerialName("EndpointId") val endpointId: Int = 0,
     @SerialName("Status") val status: Int = 0,
     @SerialName("Type") val type: Int = 0,
+    @SerialName("Env") val env: List<StackEnv>? = null,
+    @SerialName("GitConfig") val gitConfig: kotlinx.serialization.json.JsonElement? = null,
 ) {
     val isActive: Boolean get() = status == 1
+    val isGit: Boolean get() = gitConfig != null && gitConfig !is kotlinx.serialization.json.JsonNull
 }
+
+@Serializable
+data class StackEnv(@SerialName("name") val name: String, @SerialName("value") val value: String = "")
+
+@Serializable
+internal data class StackFile(@SerialName("StackFileContent") val content: String = "")
+
+@Serializable
+internal data class StackUpdateRequest(
+    @SerialName("StackFileContent") val content: String,
+    @SerialName("Env") val env: List<StackEnv>,
+    @SerialName("Prune") val prune: Boolean = false,
+    @SerialName("PullImage") val pullImage: Boolean = true,
+)
+
+@Serializable
+internal data class GitRedeployRequest(
+    @SerialName("Env") val env: List<StackEnv>,
+    @SerialName("Prune") val prune: Boolean = false,
+    @SerialName("PullImage") val pullImage: Boolean = true,
+)
+
+data class ContainerStats(val cpuPercent: Double, val memoryUsed: Long, val memoryLimit: Long, val networkRx: Long, val networkTx: Long)
+
+@Serializable
+internal data class RawStats(
+    @SerialName("cpu_stats") val cpu: RawCpu = RawCpu(),
+    @SerialName("precpu_stats") val precpu: RawCpu = RawCpu(),
+    @SerialName("memory_stats") val memory: RawMemory = RawMemory(),
+    @SerialName("networks") val networks: Map<String, RawNetwork>? = null,
+)
+
+@Serializable
+internal data class RawCpu(
+    @SerialName("cpu_usage") val usage: RawCpuUsage = RawCpuUsage(),
+    @SerialName("system_cpu_usage") val system: Long = 0,
+    @SerialName("online_cpus") val onlineCpus: Int = 0,
+)
+
+@Serializable
+internal data class RawCpuUsage(
+    @SerialName("total_usage") val total: Long = 0,
+    @SerialName("percpu_usage") val perCpu: List<Long>? = null,
+)
+
+@Serializable
+internal data class RawMemory(
+    @SerialName("usage") val usage: Long = 0,
+    @SerialName("limit") val limit: Long = 0,
+    @SerialName("stats") val stats: Map<String, Long> = emptyMap(),
+)
+
+@Serializable
+internal data class RawNetwork(@SerialName("rx_bytes") val rx: Long = 0, @SerialName("tx_bytes") val tx: Long = 0)
+
+@Serializable
+data class DockerImage(
+    @SerialName("Id") val id: String,
+    @SerialName("RepoTags") val repoTags: List<String>? = null,
+    @SerialName("Size") val size: Long = 0,
+    @SerialName("Created") val created: Long = 0,
+    @SerialName("Containers") val containers: Int = -1,
+) {
+    val title: String get() = repoTags?.firstOrNull { it != "<none>:<none>" } ?: id.removePrefix("sha256:").take(12)
+}
+
+@Serializable
+data class PruneResult(
+    @SerialName("ImagesDeleted") val deleted: List<kotlinx.serialization.json.JsonElement>? = null,
+    @SerialName("SpaceReclaimed") val spaceReclaimed: Long = 0,
+)
 
 data class StackOverview(val name: String, val managed: PortainerStack?, val containers: List<DockerContainer>) {
     val runningCount: Int get() = containers.count { it.state == ContainerState.RUNNING }
