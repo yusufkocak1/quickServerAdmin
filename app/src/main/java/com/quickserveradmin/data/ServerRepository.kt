@@ -23,6 +23,8 @@ class ServerRepository(context: Context) {
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val loaded = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     private val _servers = MutableStateFlow<List<Server>>(emptyList())
     val servers: StateFlow<List<Server>> = _servers.asStateFlow()
 
@@ -34,8 +36,11 @@ class ServerRepository(context: Context) {
                     .getOrNull()
                     .orEmpty()
             }
+            loaded.complete(Unit)
         }
     }
+
+    suspend fun awaitLoaded() = loaded.await()
 
     fun find(id: String): Server? = _servers.value.find { it.id == id }
 

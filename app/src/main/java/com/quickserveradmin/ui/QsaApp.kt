@@ -27,6 +27,7 @@ import com.quickserveradmin.ui.settings.SnippetsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.MonitorHeart
 import com.quickserveradmin.ui.settings.ThemeScreen
 import androidx.compose.ui.platform.LocalContext
 
@@ -50,12 +51,23 @@ fun QsaApp(
 
 @Composable
 private fun AppNavigation(repository: ServerRepository) {
-    val snippetRepository = (LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication).snippets
+    val app = LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication
+    val snippetRepository = app.snippets
     val navController = rememberNavController()
     NavHost(navController = navController, startDestination = "servers") {
         composable("servers") {
+            val monitorState by app.monitorStore.state.collectAsStateWithLifecycle()
             ServerListScreen(
                 repository = repository,
+                health = monitorState.checks.mapValues { (_, check) ->
+                    val (_, text) = com.quickserveradmin.monitor.ServerStatusWidget.describe(check)
+                    val tone = when {
+                        !check.reachable -> com.quickserveradmin.ui.components.Tone.DANGER
+                        text.startsWith("Çevrimiçi") -> com.quickserveradmin.ui.components.Tone.SUCCESS
+                        else -> com.quickserveradmin.ui.components.Tone.WARNING
+                    }
+                    com.quickserveradmin.ui.servers.ServerHealth(text.substringBefore(" ·"), tone)
+                },
                 onAdd = { navController.navigate("edit") },
                 onEdit = { navController.navigate("edit?id=$it") },
                 onOpen = { navController.navigate("server/$it") },
@@ -78,6 +90,10 @@ private fun AppNavigation(repository: ServerRepository) {
                 entries = listOf(
                     SettingsEntry("Tema", "Canlı, Material You veya Kurumsal", Icons.Default.Palette) { navController.navigate("theme") },
                     SettingsEntry("Hazır komutlar", "Terminalde tek dokunuşla çalıştır", Icons.Default.Bolt) { navController.navigate("snippets") },
+                    SettingsEntry("İzlemeyi şimdi çalıştır", "İzlenen sunucuları hemen kontrol et (normalde 15 dakikada bir)", Icons.Default.MonitorHeart) {
+                        com.quickserveradmin.monitor.MonitorWorker.runNow(app)
+                        android.widget.Toast.makeText(app, "Kontrol başlatıldı", android.widget.Toast.LENGTH_SHORT).show()
+                    },
                 ),
             )
         }

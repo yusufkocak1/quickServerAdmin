@@ -120,6 +120,7 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
     }
     var attempted by remember { mutableStateOf(false) }
 
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         context.contentResolver.openInputStream(uri)?.use { privateKey = it.readBytes().toString(Charsets.UTF_8) }
@@ -280,6 +281,9 @@ fun ServerEditScreen(repository: ServerRepository, serverId: String?, onDone: ()
             AppCard {
                 ToggleRow("Bu sunucuyu izle", "Arka planda düzenli kontrol edilir, sorun olursa bildirim gelir.", monitoringEnabled) {
                     monitoringEnabled = it
+                    if (it && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
                 if (monitoringEnabled) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)

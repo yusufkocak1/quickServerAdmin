@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">QuickServerAdmin</string>
+    <string name="widget_description">İzlenen sunucuların durumu</string>
 </resources>
