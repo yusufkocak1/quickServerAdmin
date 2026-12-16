@@ -77,6 +77,15 @@ private fun FileBrowser(browser: SftpBrowser) {
     val snackbar = remember { SnackbarHostState() }
     var dialog by remember { mutableStateOf<FileDialog?>(null) }
     var pendingDownload by remember { mutableStateOf<RemoteFile?>(null) }
+    var editingFile by remember { mutableStateOf<RemoteFile?>(null) }
+
+    editingFile?.let { file ->
+        FileEditorScreen(browser, file, onClose = {
+            editingFile = null
+            browser.refresh()
+        })
+        return
+    }
 
     val downloadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val file = pendingDownload
@@ -116,6 +125,7 @@ private fun FileBrowser(browser: SftpBrowser) {
                             downloadLauncher.launch(file.name)
                         },
                         onRename = { dialog = FileDialog.Rename(file) },
+                        onEdit = { editingFile = file },
                         onDelete = { dialog = FileDialog.Delete(file) },
                     )
                     HorizontalDivider()
@@ -220,6 +230,7 @@ private fun FileRow(
     onOpen: () -> Unit,
     onDownload: () -> Unit,
     onRename: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -250,6 +261,9 @@ private fun FileRow(
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "İşlemler") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (!file.isDirectory) {
+                        if (file.size <= SftpBrowser.MAX_EDITABLE_BYTES) {
+                            DropdownMenuItem(text = { Text("Düzenle") }, onClick = { menuOpen = false; onEdit() })
+                        }
                         DropdownMenuItem(text = { Text("İndir") }, onClick = { menuOpen = false; onDownload() })
                     }
                     DropdownMenuItem(text = { Text("Yeniden adlandır") }, onClick = { menuOpen = false; onRename() })

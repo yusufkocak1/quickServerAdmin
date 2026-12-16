@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.jcraft.jsch.Session
 import com.quickserveradmin.QsaApplication
 import com.quickserveradmin.data.Server
+import com.quickserveradmin.data.PortForwardRule
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.ssh.HostKeyMismatchException
 import com.quickserveradmin.ssh.PortForwarder
@@ -80,6 +81,13 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     val reachabilityChecked: StateFlow<Boolean> = _reachabilityChecked.asStateFlow()
 
     private var connectJob: Job? = null
+    private val desiredForwards = mutableSetOf<String>()
+
+    private val _activeForwards = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val activeForwards: StateFlow<Map<String, Int>> = _activeForwards.asStateFlow()
+
+    private val _forwardError = MutableStateFlow<String?>(null)
+    val forwardError: StateFlow<String?> = _forwardError.asStateFlow()
     private var watchdog: Job? = null
     private val registryKey = "$serverId@${System.identityHashCode(this)}"
     private val connections = (application as QsaApplication).connections
@@ -100,6 +108,8 @@ class ServerViewModel(application: Application, private val serverId: String) : 
     }
 
     fun disconnect() {
+        desiredForwards.clear()
+        _activeForwards.value = emptyMap()
         connectJob?.cancel()
         watchdog?.cancel()
         connections.unregister(registryKey)
@@ -149,6 +159,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
                 _connection.value = ConnectionState.Connected(connection.hostKeyFingerprint)
                 connections.register(registryKey, target.name) { disconnect() }
                 startWatchdog(connection.session)
+                restoreForwards()
                 refreshStats()
                 terminalSize?.let { (cols, rows) -> shellMutex.withLock { openShell(cols, rows) } }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -273,6 +284,68 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         val activeForwarder = forwarder ?: return@withContext Result.failure(IllegalStateException("SSH tüneli açılamadı."))
         runCatching { activeForwarder.localUrlFor(shortcut.url, PortForwarder.stablePortFor(shortcut.id)) }
             .recoverCatching { throw IllegalStateException("Tünel açılamadı: ${SshConnector.describe(it)}") }
+    }
+
+    fun setForwardEnabled(rule: PortForwardRule, enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (enabled) {
+                desiredForwards += rule.id
+                if (!ensureConnected()) {
+                    _forwardError.value = "Port yönlendirme için sunucuya bağlanılamadı."
+                    return@launch
+                }
+                activateForward(rule)
+            } else {
+                desiredForwards -= rule.id
+                _activeForwards.value[rule.id]?.let { forwarder?.remove(it) }
+                _activeForwards.value = _activeForwards.value - rule.id
+            }
+        }
+    }
+
+    fun savePortForward(rule: PortForwardRule) {
+        viewModelScope.launch {
+            val current = repository.find(serverId) ?: return@launch
+            val rules = if (current.portForwards.any { it.id == rule.id }) {
+                current.portForwards.map { if (it.id == rule.id) rule else it }
+            } else {
+                current.portForwards + rule
+            }
+            repository.save(current.copy(portForwards = rules))
+            if (rule.id in _activeForwards.value) {
+                setForwardEnabled(rule, false)
+                setForwardEnabled(rule, true)
+            }
+        }
+    }
+
+    fun deletePortForward(rule: PortForwardRule) {
+        setForwardEnabled(rule, false)
+        viewModelScope.launch {
+            val current = repository.find(serverId) ?: return@launch
+            repository.save(current.copy(portForwards = current.portForwards.filterNot { it.id == rule.id }))
+        }
+    }
+
+    fun clearForwardError() {
+        _forwardError.value = null
+    }
+
+    private fun activateForward(rule: PortForwardRule) {
+        val active = forwarder ?: return
+        try {
+            val port = active.forward(rule.localPort, rule.remoteHost, rule.remotePort)
+            _activeForwards.value = _activeForwards.value + (rule.id to port)
+        } catch (e: Exception) {
+            desiredForwards -= rule.id
+            _forwardError.value = "${rule.name}: yerel port ${rule.localPort} kullanılamıyor (${SshConnector.describe(e)})."
+        }
+    }
+
+    private fun restoreForwards() {
+        _activeForwards.value = emptyMap()
+        val rules = repository.find(serverId)?.portForwards.orEmpty()
+        rules.filter { it.id in desiredForwards }.forEach(::activateForward)
     }
 
     fun changeFontSize(delta: Float) {

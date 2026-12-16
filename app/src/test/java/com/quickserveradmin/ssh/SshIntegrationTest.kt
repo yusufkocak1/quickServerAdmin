@@ -183,6 +183,54 @@ class SshIntegrationTest {
     }
 
     @Test
+    fun editsTextFilesOverSftp() = kotlinx.coroutines.runBlocking {
+        val session = SshConnector.connect(passwordServer).session
+        val browser = SftpBrowser(session, scope, object : ContentResolver(null) {})
+        try {
+            val path = "/home/qsatest/qsa-edit.conf"
+            browser.writeText(path, "server_name örnek.com;\nlisten 80;\n")
+            val file = RemoteFile("qsa-edit.conf", path, false, false, 0, 0, "")
+            assertEquals("server_name örnek.com;\nlisten 80;\n", browser.readText(file))
+            browser.writeText(path, "kısa")
+            assertEquals("kısa", browser.readText(file))
+
+            ProcessBuilder("sh", "-c", "head -c 2000 /dev/urandom > /home/qsatest/qsa-bin && printf '\\000' >> /home/qsatest/qsa-bin && chown qsatest /home/qsatest/qsa-bin").start().waitFor()
+            val binary = runCatching { browser.readText(file.copy(path = "/home/qsatest/qsa-bin")) }
+            assertEquals("Bu bir metin dosyası değil.", binary.exceptionOrNull()?.message)
+
+            ProcessBuilder("sh", "-c", "head -c 1100000 /dev/zero | tr '\\0' a > /home/qsatest/qsa-big").start().waitFor()
+            val big = runCatching { browser.readText(file.copy(path = "/home/qsatest/qsa-big")) }
+            assertTrue(big.exceptionOrNull()?.message.orEmpty().contains("çok büyük"))
+        } finally {
+            ProcessBuilder("sh", "-c", "rm -f /home/qsatest/qsa-edit.conf /home/qsatest/qsa-bin /home/qsatest/qsa-big").start().waitFor()
+            browser.close()
+            session.disconnect()
+        }
+    }
+
+    @Test
+    fun forwardsAndReleasesUserDefinedPort() {
+        val target = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        kotlin.concurrent.thread(isDaemon = true) {
+            runCatching { while (true) target.accept().use { it.getOutputStream().write("db-ready\n".toByteArray()) } }
+        }
+        val session = SshConnector.connect(passwordServer).session
+        try {
+            val forwarder = PortForwarder(session)
+            val local = java.net.ServerSocket(0).use { it.localPort }
+            assertEquals(local, forwarder.forward(local, "localhost", target.localPort))
+            val reply = java.net.Socket("127.0.0.1", local).use { it.getInputStream().bufferedReader().readLine() }
+            assertEquals("db-ready", reply)
+            forwarder.remove(local)
+            Thread.sleep(200)
+            assertTrue(runCatching { java.net.Socket("127.0.0.1", local).close() }.isFailure)
+        } finally {
+            session.disconnect()
+            target.close()
+        }
+    }
+
+    @Test
     fun rsaPemKeyLogsIn() {
         val server = passwordServer.copy(
             authType = AuthType.PRIVATE_KEY,

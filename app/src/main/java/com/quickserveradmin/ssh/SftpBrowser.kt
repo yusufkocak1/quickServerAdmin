@@ -106,6 +106,19 @@ class SftpBrowser(
         _state.update { it.copy(message = if (cancelRequested) "Yükleme iptal edildi" else "$name yüklendi") }
     }
 
+    suspend fun readText(file: RemoteFile): String = kotlinx.coroutines.withContext(dispatcher) {
+        val channel = sftp()
+        val size = channel.stat(file.path).size
+        if (size > MAX_EDITABLE_BYTES) throw IllegalStateException("Dosya düzenlemek için çok büyük (en fazla 1 MB).")
+        val bytes = channel.get(file.path).use { it.readBytes() }
+        if (bytes.take(8192).any { it == 0.toByte() }) throw IllegalStateException("Bu bir metin dosyası değil.")
+        String(bytes, Charsets.UTF_8)
+    }
+
+    suspend fun writeText(path: String, text: String) = kotlinx.coroutines.withContext(dispatcher) {
+        sftp().put(text.toByteArray(Charsets.UTF_8).inputStream(), path, ChannelSftp.OVERWRITE)
+    }
+
     fun cancelTransfer() {
         cancelRequested = true
     }
@@ -207,6 +220,8 @@ class SftpBrowser(
     }
 
     companion object {
+        const val MAX_EDITABLE_BYTES = 1_048_576L
+
         fun childOf(parent: String, name: String) = if (parent.endsWith("/")) parent + name else "$parent/$name"
         fun parentOf(path: String) = path.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" }
     }

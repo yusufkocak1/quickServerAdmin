@@ -25,6 +25,16 @@ class PortForwarder(private val session: Session) {
         return "$scheme://127.0.0.1:$localPort$path$query$fragment"
     }
 
+    @Synchronized
+    fun forward(localPort: Int, remoteHost: String, remotePort: Int): Int =
+        session.setPortForwardingL("127.0.0.1", localPort, remoteHost, remotePort)
+
+    @Synchronized
+    fun remove(localPort: Int) {
+        runCatching { session.delPortForwardingL("127.0.0.1", localPort) }
+        forwards.entries.removeAll { it.value == localPort }
+    }
+
     private fun bind(host: String, port: Int, preferred: Int): Int {
         if (preferred > 0) {
             try {
