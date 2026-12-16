@@ -73,6 +73,8 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
         val close = { openShortcut = null; openInBrowser = false }
         if (shortcut.type == ShortcutType.JENKINS && !openInBrowser) {
             JenkinsScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
+        } else if (shortcut.type == ShortcutType.PORTAINER && !openInBrowser) {
+            PortainerScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
         } else {
             ShortcutBrowser(viewModel = viewModel, shortcut = shortcut, onClose = close)
         }

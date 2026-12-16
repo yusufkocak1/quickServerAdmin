@@ -1,0 +1,134 @@
+package com.quickserveradmin.portainer
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+
+class PortainerClientTest {
+
+    private val url = System.getenv("QSA_TEST_PORTAINER_URL")
+    private val apiKey = System.getenv("QSA_TEST_PORTAINER_KEY")
+
+    private val passwordClient by lazy { PortainerClient(url!!, "admin", "PortainerPass123", allowInsecureTls = true) }
+    private val keyClient by lazy { PortainerClient(url!!, "", apiKey!!, allowInsecureTls = true) }
+
+    @Test
+    fun demultiplexesDockerLogFramesAcrossUtf8Boundaries() {
+        val text = "çalışıyor ğüş\n".toByteArray()
+        val out = ByteArrayOutputStream()
+        listOf(text.copyOfRange(0, 1) to 1, text.copyOfRange(1, text.size) to 2).forEach { (part, stream) ->
+            out.write(byteArrayOf(stream.toByte(), 0, 0, 0))
+            out.write(ByteBuffer.allocate(4).putInt(part.size).array())
+            out.write(part)
+        }
+        assertEquals("çalışıyor ğüş\n", PortainerClient.demultiplex(out.toByteArray()))
+    }
+
+    @Test
+    fun listsEnvironmentsWithPasswordAndApiKey() = runBlocking {
+        requirePortainer()
+        for (client in listOf(passwordClient, keyClient)) {
+            val local = client.endpoints().single { it.name == "local" }
+            assertTrue(local.isDocker)
+            assertTrue(local.isUp || local.status == 0)
+        }
+    }
+
+    @Test
+    fun rejectsWrongCredentials() = runBlocking {
+        requirePortainer()
+        try {
+            PortainerClient(url!!, "admin", "wrong-password", allowInsecureTls = true).endpoints()
+            fail()
+        } catch (e: PortainerException) {
+            assertEquals("Portainer kullanıcı adı veya parola hatalı.", e.message)
+        }
+        try {
+            PortainerClient(url!!, "", "ptr_invalid", allowInsecureTls = true).endpoints()
+            fail()
+        } catch (e: PortainerException) {
+            assertTrue(e.message!!, e.message!!.startsWith("Portainer API anahtarı geçersiz."))
+        }
+    }
+
+    @Test
+    fun listsContainersWithStacksAndReadsBothLogFormats() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        val containers = keyClient.containers(endpoint).associateBy { it.name }
+        assertEquals("webapp", containers.getValue("webapp-web-1").stack)
+        assertEquals(null, containers.getValue("lonely-tty").stack)
+        assertTrue(containers.getValue("qsa-portainer").isPortainer)
+
+        val workerLogs = keyClient.logs(endpoint, containers.getValue("webapp-worker-1").id, tail = 20)
+        assertTrue(workerLogs, Regex("worker tick \\d+\\n").containsMatchIn(workerLogs))
+        assertTrue(workerLogs, workerLogs.lines().filter { it.isNotEmpty() }.all { it.startsWith("worker tick") })
+
+        val ttyLogs = keyClient.logs(endpoint, containers.getValue("lonely-tty").id)
+        assertTrue(ttyLogs, ttyLogs.contains("tty-line-1") && ttyLogs.contains("tty-line-2"))
+    }
+
+    @Test
+    fun stopsStartsAndRestartsContainer() = runBlocking {
+        requirePortainer()
+        val endpoint = passwordClient.endpoints().single { it.name == "local" }.id
+        val id = passwordClient.containers(endpoint).single { it.name == "lonely-tty" }.id
+        suspend fun state() = passwordClient.containers(endpoint).single { it.id == id }.state
+
+        passwordClient.containerAction(endpoint, id, ContainerAction.STOP)
+        assertEquals(ContainerState.EXITED, state())
+        passwordClient.containerAction(endpoint, id, ContainerAction.STOP)
+        passwordClient.containerAction(endpoint, id, ContainerAction.START)
+        assertEquals(ContainerState.RUNNING, state())
+        passwordClient.containerAction(endpoint, id, ContainerAction.RESTART)
+        assertEquals(ContainerState.RUNNING, state())
+    }
+
+    @Test
+    fun stopsAndStartsStack() = runBlocking {
+        requirePortainer()
+        val endpoint = keyClient.endpoints().single { it.name == "local" }.id
+        val stack = keyClient.stacks().single { it.name == "webapp" }
+        assertEquals(endpoint, stack.endpointId)
+
+        keyClient.stopStack(stack)
+        assertTrue(!keyClient.stacks().single { it.id == stack.id }.isActive)
+        assertTrue(keyClient.containers(endpoint).none { it.stack == "webapp" && it.state == ContainerState.RUNNING })
+
+        keyClient.startStack(stack)
+        val deadline = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < deadline && keyClient.containers(endpoint).count { it.stack == "webapp" && it.state == ContainerState.RUNNING } < 2) {
+            delay(500)
+        }
+        assertTrue(keyClient.stacks().single { it.id == stack.id }.isActive)
+        assertEquals(2, keyClient.containers(endpoint).count { it.stack == "webapp" && it.state == ContainerState.RUNNING })
+    }
+
+    companion object {
+        @JvmStatic
+        @org.junit.BeforeClass
+        fun useAndroidTlsStack() {
+            java.security.Security.insertProviderAt(org.conscrypt.Conscrypt.newProvider(), 1)
+        }
+
+        @JvmStatic
+        @org.junit.AfterClass
+        fun restoreTlsStack() {
+            java.security.Security.removeProvider("Conscrypt")
+        }
+    }
+
+    @Test
+    fun usesConscryptLikeAndroid() {
+        assertEquals("Conscrypt", javax.net.ssl.SSLContext.getInstance("TLS").provider.name)
+    }
+
+    private fun requirePortainer() = assumeTrue("QSA_TEST_PORTAINER_URL not set", url != null && apiKey != null)
+}

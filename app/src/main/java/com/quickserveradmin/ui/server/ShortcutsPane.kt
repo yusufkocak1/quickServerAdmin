@@ -189,7 +189,7 @@ private fun ShortcutCard(
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("Düzenle") }, onClick = { menuOpen = false; onEdit() })
-                        if (shortcut.type == ShortcutType.JENKINS && enabled) {
+                        if (shortcut.type.hasNativeScreen && enabled) {
                             DropdownMenuItem(text = { Text("Web arayüzünde aç") }, onClick = { menuOpen = false; onOpenWeb() })
                         }
                         if (!shortcut.useTunnel) {
@@ -302,9 +302,21 @@ private fun ShortcutEditDialog(
                     swapHost(if (it) "localhost" else serverHost)
                 }
                 Text(
-                    if (type == ShortcutType.JENKINS) "Jenkins hesabı" else "Hızlı giriş (isteğe bağlı)",
+                    when (type) {
+                        ShortcutType.JENKINS -> "Jenkins hesabı"
+                        ShortcutType.PORTAINER -> "Portainer hesabı"
+                        else -> "Hızlı giriş (isteğe bağlı)"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                 )
+                if (type == ShortcutType.PORTAINER) {
+                    Text(
+                        "Portainer uygulama içinde API ile açılır. Kullanıcı adı + parola gir ya da kullanıcı adını boş bırakıp " +
+                            "API anahtarı (ptr_…) kullan: Portainer'da sağ üstten kullanıcı → My account → Access tokens → Add access token.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (type == ShortcutType.JENKINS) {
                     Text(
                         "Jenkins uygulama içinde API ile açılır. Parola yerine API token önerilir: " +
@@ -319,7 +331,15 @@ private fun ShortcutEditDialog(
                 )
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
-                    label = { Text(if (type == ShortcutType.JENKINS) "API token veya parola" else "Parola") },
+                    label = {
+                        Text(
+                            when (type) {
+                                ShortcutType.JENKINS -> "API token veya parola"
+                                ShortcutType.PORTAINER -> "Parola veya API anahtarı"
+                                else -> "Parola"
+                            },
+                        )
+                    },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -332,7 +352,7 @@ private fun ShortcutEditDialog(
                 )
                 SwitchRow(
                     "Açılınca otomatik giriş yap",
-                    if (type == ShortcutType.JENKINS) "Web arayüzünde açıldığında giriş formunu doldurur." else "Giriş formunu doldurup gönderir.",
+                    if (type.hasNativeScreen) "Web arayüzünde açıldığında giriş formunu doldurur." else "Giriş formunu doldurup gönderir.",
                     autoLogin,
                 ) { autoLogin = it }
                 if (!useTunnel) {

@@ -40,7 +40,7 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { test ->
-            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN").forEach { name ->
+            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN", "QSA_TEST_PORTAINER_URL", "QSA_TEST_PORTAINER_KEY").forEach { name ->
                 System.getenv(name)?.let { test.environment(name, it) }
             }
         }
@@ -80,4 +80,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
 }

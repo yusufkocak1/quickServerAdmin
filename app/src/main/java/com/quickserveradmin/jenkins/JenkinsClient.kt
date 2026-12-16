@@ -3,24 +3,16 @@ package com.quickserveradmin.jenkins
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.quickserveradmin.net.HttpClients
 import kotlinx.serialization.json.Json
-import okhttp3.Cookie
-import okhttp3.CookieJar
 import okhttp3.Credentials
 import okhttp3.FormBody
-import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.net.URLEncoder
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
-import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 
 class JenkinsException(message: String, val code: Int = 0) : IOException(message)
 
@@ -38,23 +30,9 @@ class JenkinsClient(
     private var crumb: Crumb? = null
     private var crumbChecked = false
 
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .cookieJar(MemoryCookieJar())
-        .addNetworkInterceptor { chain ->
-            val request = chain.request()
-            val sameHost = request.url.host.equals(baseHost, ignoreCase = true)
-            chain.proceed(
-                if (hasCredentials && sameHost && request.header("Authorization") == null) {
-                    request.newBuilder().header("Authorization", authorization).build()
-                } else {
-                    request
-                },
-            )
-        }
-        .apply { if (allowInsecureTls) trustAllCertificates() }
-        .build()
+    private val http = HttpClients.build(allowInsecureTls, baseHost) {
+        if (hasCredentials) mapOf("Authorization" to authorization) else emptyMap()
+    }
 
     fun jobUrl(path: List<String>) = base + path.joinToString("") { "job/${encodeSegment(it)}/" }
 
@@ -173,33 +151,6 @@ class JenkinsClient(
 
     private fun queuePath(location: String): String? =
         Regex("queue/item/\\d+/?").find(location)?.value?.let { if (it.endsWith("/")) it else "$it/" }
-
-    private fun OkHttpClient.Builder.trustAllCertificates() {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), SecureRandom()) }
-        sslSocketFactory(context.socketFactory, trustAll)
-        hostnameVerifier { _, _ -> true }
-    }
-
-    private class MemoryCookieJar : CookieJar {
-        private val cookies = mutableMapOf<String, Cookie>()
-
-        @Synchronized
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            cookies.forEach { this.cookies["${it.domain}|${it.path}|${it.name}"] = it }
-        }
-
-        @Synchronized
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            val now = System.currentTimeMillis()
-            this.cookies.values.removeAll { it.expiresAt < now }
-            return this.cookies.values.filter { it.matches(url) }
-        }
-    }
 
     companion object {
         private val ANSI_ESCAPE = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")

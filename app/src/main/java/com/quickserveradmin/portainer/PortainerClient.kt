@@ -1,0 +1,129 @@
+package com.quickserveradmin.portainer
+
+import com.quickserveradmin.net.HttpClients
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.nio.ByteBuffer
+
+class PortainerException(message: String, val code: Int = 0) : IOException(message)
+
+class PortainerClient(
+    baseUrl: String,
+    private val username: String,
+    private val secret: String,
+    allowInsecureTls: Boolean,
+) {
+    private val base = baseUrl.trim().trimEnd('/') + "/"
+    private val useApiKey = username.isBlank()
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    @Volatile
+    private var jwt: String? = null
+
+    private val http = HttpClients.build(allowInsecureTls, base.toHttpUrlOrNull()?.host) {
+        when {
+            useApiKey -> mapOf("X-API-Key" to secret)
+            jwt != null -> mapOf("Authorization" to "Bearer $jwt")
+            else -> emptyMap()
+        }
+    }
+
+    suspend fun endpoints(): List<PortainerEndpoint> = get("api/endpoints")
+
+    suspend fun containers(endpointId: Int): List<DockerContainer> =
+        get("api/endpoints/$endpointId/docker/containers/json?all=1")
+
+    suspend fun stacks(): List<PortainerStack> = get("api/stacks")
+
+    suspend fun containerAction(endpointId: Int, containerId: String, action: ContainerAction) {
+        send("api/endpoints/$endpointId/docker/containers/$containerId/${action.path}", EMPTY_BODY)
+    }
+
+    suspend fun startStack(stack: PortainerStack) = send("api/stacks/${stack.id}/start?endpointId=${stack.endpointId}", EMPTY_BODY)
+
+    suspend fun stopStack(stack: PortainerStack) = send("api/stacks/${stack.id}/stop?endpointId=${stack.endpointId}", EMPTY_BODY)
+
+    suspend fun logs(endpointId: Int, containerId: String, tail: Int = 500): String {
+        val inspect = get<ContainerInspect>("api/endpoints/$endpointId/docker/containers/$containerId/json")
+        val bytes = withContext(Dispatchers.IO) {
+            authorized {
+                request("api/endpoints/$endpointId/docker/containers/$containerId/logs?stdout=1&stderr=1&tail=$tail").build()
+            }.use { it.body?.bytes() ?: ByteArray(0) }
+        }
+        val text = if (inspect.config.tty) String(bytes, Charsets.UTF_8) else demultiplex(bytes)
+        return ANSI_ESCAPE.replace(text, "")
+    }
+
+    private suspend inline fun <reified T> get(path: String): T = withContext(Dispatchers.IO) {
+        authorized { request(path).build() }.use { json.decodeFromString<T>(it.body?.string().orEmpty()) }
+    }
+
+    private suspend fun send(path: String, body: RequestBody) = withContext(Dispatchers.IO) {
+        authorized { request(path).post(body).build() }.close()
+    }
+
+    private fun request(path: String) = Request.Builder().url(base + path)
+
+    private fun authorized(build: () -> Request): Response {
+        if (!useApiKey && jwt == null) login()
+        val response = http.newCall(build()).execute()
+        if (response.code == 401 && !useApiKey) {
+            response.close()
+            login()
+            return checked(http.newCall(build()).execute())
+        }
+        return checked(response)
+    }
+
+    private fun login() {
+        val body = json.encodeToString(AuthRequest.serializer(), AuthRequest(username, secret)).toRequestBody(JSON)
+        http.newCall(Request.Builder().url(base + "api/auth").post(body).build()).execute().use { response ->
+            if (response.code == 401 || response.code == 422) throw PortainerException("Portainer kullanıcı adı veya parola hatalı.", response.code)
+            checked(response)
+            jwt = json.decodeFromString<AuthResponse>(response.body?.string().orEmpty()).jwt
+        }
+    }
+
+    private fun checked(response: Response): Response {
+        if (response.isSuccessful || response.code == 304) return response
+        val detail = runCatching { json.decodeFromString<PortainerError>(response.body?.string().orEmpty()) }.getOrNull()
+        response.close()
+        val message = when (response.code) {
+            401 -> if (useApiKey) "Portainer API anahtarı geçersiz." else "Portainer oturumu reddedildi."
+            403 -> "Bu işlem için Portainer yetkin yok."
+            404 -> "Portainer'da bulunamadı."
+            else -> "Portainer HTTP ${response.code}"
+        } + (detail?.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+        throw PortainerException(message, response.code)
+    }
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+        private val EMPTY_BODY = ByteArray(0).toRequestBody()
+        private val ANSI_ESCAPE = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+        fun demultiplex(bytes: ByteArray): String {
+            val buffer = ByteBuffer.wrap(bytes)
+            val out = java.io.ByteArrayOutputStream(bytes.size)
+            while (buffer.remaining() >= 8) {
+                val stream = buffer.get().toInt()
+                buffer.position(buffer.position() + 3)
+                val size = buffer.int
+                if (stream !in 0..2 || size < 0 || size > buffer.remaining()) {
+                    return String(bytes, Charsets.UTF_8)
+                }
+                out.write(bytes, buffer.position(), size)
+                buffer.position(buffer.position() + size)
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+    }
+}

@@ -166,7 +166,7 @@ fun JenkinsScreen(viewModel: ServerViewModel, shortcut: Shortcut, onClose: () ->
 }
 
 @Composable
-private fun <T> rememberPolling(key: Any, refreshTick: Int, intervalMillis: Long, load: suspend () -> T): Pair<Result<T>?, Boolean> {
+internal fun <T> rememberPolling(key: Any, refreshTick: Int, intervalMillis: Long, load: suspend () -> T): Pair<Result<T>?, Boolean> {
     var data by remember(key) { mutableStateOf<Result<T>?>(null) }
     var loading by remember(key) { mutableStateOf(true) }
     LaunchedEffect(key, refreshTick) {

@@ -12,6 +12,7 @@ VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
 - **SFTP**: Klasörlerde gezinme, dosya indirme/yükleme (ilerleme ve iptal), klasör oluşturma, yeniden adlandırma, silme.
 - **Anahtar oluşturma**: Uygulama içinde ed25519 anahtar üretir, sunucuya eklenecek komutu kopyala/paylaş ile verir.
 - **Uygulama kısayolları**: Portainer, Jenkins, Grafana, Uptime Kuma, Nginx Proxy Manager veya herhangi bir web paneli için kısayol. Uygulama içi tarayıcıda açılır, kaydedilen bilgilerle otomatik giriş yapar. Dışarıya kapalı paneller SSH tüneli üzerinden açılabilir.
+- **Portainer (yerel)**: Portainer kısayolları API ile uygulama içinde açılır: ortamlar, stack'e göre gruplanmış konteynerler, başlat/durdur/yeniden başlat, canlı loglar, stack başlat/durdur. Kullanıcı adı + parola veya API anahtarı (ptr_…) ile.
 - **Jenkins (yerel)**: Jenkins kısayolları REST API ile uygulama içinde açılır: iş listesi (klasör desteği), build geçmişi, parametreli build başlatma, canlı konsol çıktısı, build durdurma. İstenirse web arayüzüne geçilebilir.
 
 ## Derleme
@@ -31,5 +32,6 @@ Her push'ta GitHub Actions debug APK'yı derleyip `app-debug` artifact'ı olarak
 
 SSH entegrasyon testleri sadece şu ortam değişkenleri verildiğinde çalışır (aksi halde atlanır):
 `QSA_TEST_SSH_PORT`, `QSA_TEST_SSH_FINGERPRINT`, `QSA_TEST_SSH_KEYS` (127.0.0.1 üzerinde `qsatest` kullanıcısı ile).
+Portainer testleri için `QSA_TEST_PORTAINER_URL` ve `QSA_TEST_PORTAINER_KEY` (`admin` / `PortainerPass123`; `local` ortamı, `webapp` stack'i ve `lonely-tty` konteyneri beklenir).
 Jenkins testleri için `QSA_TEST_JENKINS_URL` ve `QSA_TEST_JENKINS_TOKEN` (`admin` kullanıcısı; `hello-world`, `slow job`, `broken` işleri beklenir).
 

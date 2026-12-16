@@ -12,6 +12,8 @@ enum class ShortcutType(val label: String, val scheme: String, val port: Int?) {
     PROXY_MANAGER("Nginx Proxy Manager", "http", 81),
     OTHER("Diğer", "https", null);
 
+    val hasNativeScreen: Boolean get() = this == PORTAINER || this == JENKINS
+
     fun defaultUrl(host: String) = if (port == null) "$scheme://$host" else "$scheme://$host:$port"
 }
 
