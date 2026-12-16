@@ -49,6 +49,41 @@ class JenkinsClientTest {
     }
 
     @Test
+    fun keepsCredentialsAcrossRedirectToJenkins() = runBlocking {
+        val target = java.net.URI(url!!)
+        val redirector = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        kotlin.concurrent.thread(isDaemon = true) {
+            runCatching {
+                while (true) {
+                    redirector.accept().use { socket ->
+                        val path = socket.getInputStream().bufferedReader().readLine().orEmpty().split(" ").getOrElse(1) { "/" }
+                        socket.getOutputStream().write(
+                            "HTTP/1.1 301 Moved Permanently\r\nLocation: http://${target.host}:${target.port}$path\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(),
+                        )
+                    }
+                }
+            }
+        }
+        try {
+            val client = JenkinsClient("http://127.0.0.1:${redirector.localPort}/", "admin", token!!, allowInsecureTls = false)
+            assertTrue(client.jobs(emptyList()).any { it.name == "hello-world" })
+        } finally {
+            redirector.close()
+        }
+    }
+
+    @Test
+    fun anonymousAccessExplainsMissingCredentials() = runBlocking {
+        try {
+            JenkinsClient(url!!, "", "", allowInsecureTls = false).jobs(emptyList())
+            fail()
+        } catch (e: JenkinsException) {
+            assertEquals(403, e.code)
+            assertTrue(e.message!!, e.message!!.contains("giriş yapılmamış"))
+        }
+    }
+
+    @Test
     fun wrongTokenIsReported() = runBlocking {
         try {
             JenkinsClient(url!!, "admin", "nope", allowInsecureTls = false).jobs(emptyList())

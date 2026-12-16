@@ -9,6 +9,7 @@ import okhttp3.CookieJar
 import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,6 +31,9 @@ class JenkinsClient(
     allowInsecureTls: Boolean,
 ) {
     private val base = baseUrl.trim().trimEnd('/') + "/"
+    private val baseHost = base.toHttpUrlOrNull()?.host
+    private val hasCredentials = username.isNotEmpty() || token.isNotEmpty()
+    private val authorization = Credentials.basic(username, token)
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private var crumb: Crumb? = null
     private var crumbChecked = false
@@ -38,6 +42,17 @@ class JenkinsClient(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .cookieJar(MemoryCookieJar())
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val sameHost = request.url.host.equals(baseHost, ignoreCase = true)
+            chain.proceed(
+                if (hasCredentials && sameHost && request.header("Authorization") == null) {
+                    request.newBuilder().header("Authorization", authorization).build()
+                } else {
+                    request
+                },
+            )
+        }
         .apply { if (allowInsecureTls) trustAllCertificates() }
         .build()
 
@@ -121,9 +136,7 @@ class JenkinsClient(
         crumbChecked = true
     }
 
-    private fun request(url: String) = Request.Builder().url(url).apply {
-        if (username.isNotEmpty() || token.isNotEmpty()) header("Authorization", Credentials.basic(username, token))
-    }
+    private fun request(url: String) = Request.Builder().url(url)
 
     private fun Request.Builder.withCrumb() = apply { crumb?.let { header(it.crumbRequestField, it.crumb) } }
 
@@ -132,13 +145,29 @@ class JenkinsClient(
             if (!response.isSuccessful) {
                 val message = when (response.code) {
                     401 -> "Jenkins kullanıcı adı veya API token hatalı."
-                    403 -> "Bu işlem için Jenkins yetkin yok."
+                    403 -> forbiddenMessage(response)
                     404 -> "Jenkins'te bulunamadı: ${request.url.encodedPath}"
                     else -> "Jenkins HTTP ${response.code} döndü."
                 }
                 throw JenkinsException(message, response.code)
             }
             return handle(response)
+        }
+    }
+
+    private fun forbiddenMessage(response: Response): String {
+        val user = response.header("X-You-Are-Authenticated-As")
+        val permission = response.header("X-Required-Permission")
+        return when {
+            user != null && user != "anonymous" ->
+                "Jenkins'te \"$user\" kullanıcısının bu işlem için yetkisi yok" + (permission?.let { " ($it)" } ?: "") + "."
+            !hasCredentials ->
+                "Jenkins isteği giriş yapılmamış olarak gördü: kısayolda kullanıcı adı ve API token girilmemiş."
+            response.request.url.host != baseHost ->
+                "Jenkins isteği giriş yapılmamış olarak gördü: adres ${response.request.url.host} sunucusuna yönlendiriyor. " +
+                    "Kısayol adresini Jenkins'in gerçek adresiyle değiştir."
+            else ->
+                "Jenkins isteği giriş yapılmamış olarak gördü. Araya giren bir proxy (ör. nginx) Authorization başlığını siliyor olabilir."
         }
     }
 
