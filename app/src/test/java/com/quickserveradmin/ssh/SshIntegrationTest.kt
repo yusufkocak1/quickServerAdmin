@@ -159,6 +159,30 @@ class SshIntegrationTest {
     }
 
     @Test
+    fun collectsServerStats() {
+        val session = SshConnector.connect(passwordServer).session
+        try {
+            val stats = ServerStatsCollector.collect(session)
+            assertEquals(java.net.InetAddress.getLocalHost().hostName, stats.hostname)
+            assertTrue(stats.os, stats.os.isNotBlank())
+            assertEquals(Runtime.getRuntime().availableProcessors(), stats.cpus)
+            assertTrue(stats.memTotal > 100L * 1024 * 1024)
+            assertTrue(stats.memAvailable in 1 until stats.memTotal)
+            assertTrue(stats.diskTotal > stats.diskUsed && stats.diskUsed > 0)
+            assertTrue(stats.uptimeSeconds > 0)
+        } finally {
+            session.disconnect()
+        }
+    }
+
+    @Test
+    fun measuresReachability() {
+        assertTrue(ServerStatsCollector.measureReachability("127.0.0.1", port!!) != null)
+        val closed = java.net.ServerSocket(0).use { it.localPort }
+        assertEquals(null, ServerStatsCollector.measureReachability("127.0.0.1", closed))
+    }
+
+    @Test
     fun rsaPemKeyLogsIn() {
         val server = passwordServer.copy(
             authType = AuthType.PRIVATE_KEY,

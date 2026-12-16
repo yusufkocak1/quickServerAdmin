@@ -73,6 +73,7 @@ fun FilesPane(viewModel: ServerViewModel) {
 @Composable
 private fun FileBrowser(browser: SftpBrowser) {
     val state by browser.state.collectAsStateWithLifecycle()
+    LaunchedEffect(browser) { if (browser.state.value.path.isEmpty()) browser.openHome() }
     val snackbar = remember { SnackbarHostState() }
     var dialog by remember { mutableStateOf<FileDialog?>(null) }
     var pendingDownload by remember { mutableStateOf<RemoteFile?>(null) }

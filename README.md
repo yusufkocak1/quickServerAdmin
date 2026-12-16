@@ -8,6 +8,7 @@ VDS / VPS sunucularını telefondan yönetmek için Android uygulaması.
 - **Sunucu tanımlama**: Ad, adres, port, kullanıcı; parola veya özel anahtar (OpenSSH / PEM, ed25519 / RSA / ECDSA, parolalı anahtar desteği).
 - **Güvenli saklama**: Sunucu bilgileri Android Keystore'daki AES-256-GCM anahtarıyla şifrelenir, yedeklemeye dahil edilmez.
 - **Sunucu anahtarı doğrulama**: İlk bağlantıda sunucunun SHA256 parmak izi kaydedilir, sonradan değişirse bağlantı reddedilir.
+- **Sunucu paneli**: Sunucu açılınca otomatik bağlanmaz; panelde erişilebilirlik (ping süresi), istenirse CPU yükü, bellek, disk, açık kalma süresi ve çalışan Docker konteyner sayısı, uygulama kısayolları. SSH sadece Terminal/Dosyalar açılınca, durum istenince veya tünelli bir kısayol açılınca bağlanır.
 - **SSH Terminal**: xterm-256color uyumlu terminal emülatörü (renkler, alternatif ekran, `htop`, `nano`, `vim` vb.), ESC/TAB/CTRL/ALT/ok tuşları çubuğu, yapıştırma, yazı boyutu ayarı, kaydırma geçmişi.
 - **SFTP**: Klasörlerde gezinme, dosya indirme/yükleme (ilerleme ve iptal), klasör oluşturma, yeniden adlandırma, silme.
 - **Anahtar oluşturma**: Uygulama içinde ed25519 anahtar üretir, sunucuya eklenecek komutu kopyala/paylaş ile verir.

@@ -10,9 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
@@ -30,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,9 +52,9 @@ import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.data.ShortcutType
 
 enum class ServerTab(val label: String, val icon: ImageVector) {
+    PANEL("Panel", Icons.Default.Dashboard),
     TERMINAL("Terminal", Icons.Default.Terminal),
     FILES("Dosyalar", Icons.Default.Folder),
-    APPS("Uygulamalar", Icons.Default.Apps),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +67,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     )
     val server by viewModel.server.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(ServerTab.TERMINAL) }
+    var tab by rememberSaveable { mutableStateOf(ServerTab.PANEL) }
     var openShortcut by remember { mutableStateOf<Shortcut?>(null) }
     var openInBrowser by remember { mutableStateOf(false) }
 
@@ -81,6 +83,8 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
         return
     }
 
+    LaunchedEffect(tab) { if (tab != ServerTab.PANEL) viewModel.connectIfIdle() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -89,6 +93,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                         Text(server?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
                         Text(
                             when (connection) {
+                                is ConnectionState.Idle -> "Bağlı değil"
                                 is ConnectionState.Connecting -> "Bağlanıyor…"
                                 is ConnectionState.Connected -> "Bağlı · ${server?.username}@${server?.host}"
                                 is ConnectionState.Failed -> "Bağlantı yok"
@@ -110,7 +115,13 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                             Icon(Icons.Default.TextIncrease, contentDescription = "Yazıyı büyüt")
                         }
                     }
-                    IconButton(onClick = viewModel::connect) { Icon(Icons.Default.Refresh, contentDescription = "Yeniden bağlan") }
+                    when (connection) {
+                        is ConnectionState.Connected -> IconButton(onClick = viewModel::disconnect) {
+                            Icon(Icons.Default.LinkOff, contentDescription = "Bağlantıyı kes")
+                        }
+                        is ConnectionState.Connecting -> Unit
+                        else -> IconButton(onClick = viewModel::connect) { Icon(Icons.Default.Link, contentDescription = "Bağlan") }
+                    }
                 },
             )
         },
@@ -128,26 +139,27 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (tab == ServerTab.APPS) {
-                ShortcutsPane(
-                    viewModel,
-                    server,
-                    connection,
-                    onOpen = { openShortcut = it },
-                    onOpenWeb = {
+            if (tab == ServerTab.PANEL) {
+                DashboardPane(
+                    viewModel = viewModel,
+                    server = server,
+                    connection = connection,
+                    onOpenTab = { tab = it },
+                    onOpenShortcut = { openShortcut = it },
+                    onOpenShortcutWeb = {
                         openInBrowser = true
                         openShortcut = it
                     },
                 )
             } else when (val state = connection) {
-                is ConnectionState.Connecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                is ConnectionState.Idle, is ConnectionState.Connecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
                 is ConnectionState.Failed -> ConnectionError(state, onRetry = viewModel::connect, onTrust = viewModel::trustNewHostKey)
                 is ConnectionState.Connected -> when (tab) {
                     ServerTab.TERMINAL -> TerminalPane(viewModel)
                     ServerTab.FILES -> FilesPane(viewModel)
-                    ServerTab.APPS -> Unit
+                    ServerTab.PANEL -> Unit
                 }
             }
         }

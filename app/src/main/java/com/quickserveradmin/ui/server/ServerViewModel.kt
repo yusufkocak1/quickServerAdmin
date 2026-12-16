@@ -9,10 +9,14 @@ import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.ssh.HostKeyMismatchException
 import com.quickserveradmin.ssh.PortForwarder
+import com.quickserveradmin.ssh.ServerStats
+import com.quickserveradmin.ssh.ServerStatsCollector
 import com.quickserveradmin.ssh.SftpBrowser
 import com.quickserveradmin.ssh.ShellSession
 import com.quickserveradmin.ssh.SshConnector
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
 
 sealed interface ConnectionState {
+    data object Idle : ConnectionState
     data object Connecting : ConnectionState
     data class Connected(val fingerprint: String) : ConnectionState
     data class Failed(val message: String, val newFingerprint: String? = null) : ConnectionState
@@ -44,7 +49,7 @@ class ServerViewModel(application: Application, private val serverId: String) : 
         .map { list -> list.find { it.id == serverId } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, repository.find(serverId))
 
-    private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Connecting)
+    private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
     val connection: StateFlow<ConnectionState> = _connection.asStateFlow()
 
     private val _shell = MutableStateFlow<ShellSession?>(null)
@@ -55,12 +60,55 @@ class ServerViewModel(application: Application, private val serverId: String) : 
 
     val fontSize = MutableStateFlow(13f)
 
-    init {
-        connect()
+    private val _stats = MutableStateFlow<Result<ServerStats>?>(null)
+    val stats: StateFlow<Result<ServerStats>?> = _stats.asStateFlow()
+
+    private val _reachability = MutableStateFlow<Long?>(null)
+    val reachability: StateFlow<Long?> = _reachability.asStateFlow()
+
+    private val _reachabilityChecked = MutableStateFlow(false)
+    val reachabilityChecked: StateFlow<Boolean> = _reachabilityChecked.asStateFlow()
+
+    private var connectJob: Job? = null
+
+    fun connectIfIdle() {
+        val state = _connection.value
+        if (state is ConnectionState.Idle) connect()
+    }
+
+    suspend fun ensureConnected(): Boolean {
+        if (_connection.value is ConnectionState.Connected && session?.isConnected == true) return true
+        if (_connection.value !is ConnectionState.Connecting) connect()
+        connectJob?.join()
+        return _connection.value is ConnectionState.Connected
+    }
+
+    fun disconnect() {
+        connectJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            closeConnection()
+            _stats.value = null
+            _connection.value = ConnectionState.Idle
+        }
+    }
+
+    fun refreshStats() {
+        val activeSession = session?.takeIf { it.isConnected } ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _stats.value = runCatching { ServerStatsCollector.collect(activeSession) }
+        }
+    }
+
+    fun checkReachability() {
+        val target = server.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _reachability.value = ServerStatsCollector.measureReachability(target.host, target.port)
+            _reachabilityChecked.value = true
+        }
     }
 
     fun connect() {
-        viewModelScope.launch(Dispatchers.IO) {
+        connectJob = viewModelScope.launch(Dispatchers.IO) {
             closeConnection()
             _connection.value = ConnectionState.Connecting
             val target = repository.find(serverId)
@@ -70,15 +118,21 @@ class ServerViewModel(application: Application, private val serverId: String) : 
             }
             try {
                 val connection = SshConnector.connect(target)
+                if (!isActive) {
+                    connection.session.disconnect()
+                    return@launch
+                }
                 session = connection.session
                 forwarder = PortForwarder(connection.session)
                 if (target.hostKeyFingerprint == null) {
                     repository.save(target.copy(hostKeyFingerprint = connection.hostKeyFingerprint))
                 }
                 _files.value = SftpBrowser(connection.session, viewModelScope, getApplication<Application>().contentResolver)
-                    .also { it.openHome() }
                 _connection.value = ConnectionState.Connected(connection.hostKeyFingerprint)
+                refreshStats()
                 terminalSize?.let { (cols, rows) -> shellMutex.withLock { openShell(cols, rows) } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: HostKeyMismatchException) {
                 _connection.value = ConnectionState.Failed(SshConnector.describe(e), e.actual)
             } catch (e: Exception) {
@@ -139,10 +193,11 @@ class ServerViewModel(application: Application, private val serverId: String) : 
 
     suspend fun resolveShortcutUrl(shortcut: Shortcut): Result<String> = withContext(Dispatchers.IO) {
         if (!shortcut.useTunnel) return@withContext Result.success(shortcut.url.trim())
-        val activeForwarder = forwarder
-        if (activeForwarder == null || session?.isConnected != true) {
-            return@withContext Result.failure(IllegalStateException("SSH tüneli için önce sunucuya bağlanılmalı."))
+        if (!ensureConnected()) {
+            val reason = (_connection.value as? ConnectionState.Failed)?.message.orEmpty()
+            return@withContext Result.failure(IllegalStateException("SSH tüneli için sunucuya bağlanılamadı. $reason".trim()))
         }
+        val activeForwarder = forwarder ?: return@withContext Result.failure(IllegalStateException("SSH tüneli açılamadı."))
         runCatching { activeForwarder.localUrlFor(shortcut.url, PortForwarder.stablePortFor(shortcut.id)) }
             .recoverCatching { throw IllegalStateException("Tünel açılamadı: ${SshConnector.describe(it)}") }
     }

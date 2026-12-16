@@ -79,89 +79,9 @@ val ShortcutType.icon: ImageVector
         ShortcutType.OTHER -> Icons.Default.Language
     }
 
-@Composable
-fun ShortcutsPane(
-    viewModel: ServerViewModel,
-    server: Server?,
-    connection: ConnectionState,
-    onOpen: (Shortcut) -> Unit,
-    onOpenWeb: (Shortcut) -> Unit,
-) {
-    val shortcuts = server?.shortcuts.orEmpty()
-    var editing by remember { mutableStateOf<Shortcut?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Shortcut?>(null) }
-    val connected = connection is ConnectionState.Connected
-
-    Box(Modifier.fillMaxSize()) {
-        if (shortcuts.isEmpty()) {
-            Text(
-                "Sunucunda çalışan Portainer, Jenkins gibi uygulamalar için kısayol ekle.\n\n" +
-                    "Dışarıya açık olmayan paneller \"SSH tüneli\" seçeneğiyle açılabilir.",
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(32.dp),
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(160.dp),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(shortcuts, key = { it.id }) { shortcut ->
-                    ShortcutCard(
-                        shortcut = shortcut,
-                        enabled = !shortcut.useTunnel || connected,
-                        onOpen = { onOpen(shortcut) },
-                        onOpenWeb = { onOpenWeb(shortcut) },
-                        onEdit = { editing = shortcut },
-                        onDelete = { pendingDelete = shortcut },
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(72.dp)) }
-            }
-        }
-        ExtendedFloatingActionButton(
-            onClick = { creating = true },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-            text = { Text("Kısayol Ekle") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
-    }
-
-    if (creating || editing != null) {
-        ShortcutEditDialog(
-            initial = editing,
-            serverHost = server?.host.orEmpty(),
-            onDismiss = { creating = false; editing = null },
-            onSave = {
-                viewModel.saveShortcut(it)
-                creating = false
-                editing = null
-            },
-        )
-    }
-
-    pendingDelete?.let { shortcut ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Kısayolu sil") },
-            text = { Text("\"${shortcut.name}\" silinsin mi?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.deleteShortcut(shortcut.id)
-                    pendingDelete = null
-                }) { Text("Sil") }
-            },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Vazgeç") } },
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShortcutCard(
+internal fun ShortcutCard(
     shortcut: Shortcut,
     enabled: Boolean,
     onOpen: () -> Unit,
@@ -213,10 +133,7 @@ private fun ShortcutCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (shortcut.useTunnel) {
                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(
-                        if (enabled) " SSH tüneli" else " Bağlantı bekleniyor",
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Text(" SSH tüneli", style = MaterialTheme.typography.labelSmall)
                 }
                 if (shortcut.hasCredentials && shortcut.autoLogin) {
                     Text(
@@ -231,7 +148,7 @@ private fun ShortcutCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShortcutEditDialog(
+internal fun ShortcutEditDialog(
     initial: Shortcut?,
     serverHost: String,
     onDismiss: () -> Unit,
