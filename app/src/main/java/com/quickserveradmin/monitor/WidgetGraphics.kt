@@ -26,7 +26,17 @@ object WidgetGraphics {
         else -> WHITE
     }
 
-    fun rings(context: Context, gauges: List<Gauge>, ringDp: Float, gapDp: Float = 10f, showLabels: Boolean = true): Bitmap {
+    fun rings(
+        context: Context,
+        gauges: List<Gauge>,
+        ringDp: Float,
+        gapDp: Float = 10f,
+        showLabels: Boolean = true,
+        accent: Int = WHITE,
+        trackColor: Int = 0x40FFFFFF,
+        labelColor: Int = 0xCCFFFFFF.toInt(),
+        monospace: Boolean = false,
+    ): Bitmap {
         val density = context.resources.displayMetrics.density
         val ring = ringDp * density
         val gap = gapDp * density
@@ -40,20 +50,21 @@ object WidgetGraphics {
             style = Paint.Style.STROKE
             strokeWidth = stroke
             strokeCap = Paint.Cap.ROUND
-            color = 0x40FFFFFF
+            color = trackColor
         }
-        val arc = Paint(track).apply { color = WHITE }
+        val arc = Paint(track).apply { color = accent }
+        val face = if (monospace) Typeface.MONOSPACE else Typeface.DEFAULT
         val value = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = WHITE
+            color = accent
             textAlign = Paint.Align.CENTER
-            textSize = ring * 0.27f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = ring * (if (monospace) 0.24f else 0.27f)
+            typeface = Typeface.create(face, Typeface.BOLD)
         }
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xCCFFFFFF.toInt()
+            color = labelColor
             textAlign = Paint.Align.CENTER
             textSize = 10.5f * density
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(face, Typeface.BOLD)
         }
         gauges.forEachIndexed { index, gauge ->
             val left = index * (ring + gap)
@@ -61,7 +72,7 @@ object WidgetGraphics {
             canvas.drawArc(rect, 135f, 270f, false, track)
             val percent = gauge.percent
             if (percent != null) {
-                arc.color = toneFor(percent)
+                arc.color = toneFor(percent).takeIf { it != WHITE } ?: accent
                 canvas.drawArc(rect, 135f, 270f * percent.coerceIn(0, 100) / 100f, false, arc)
             }
             val text = percent?.let { "$it%" } ?: "–"

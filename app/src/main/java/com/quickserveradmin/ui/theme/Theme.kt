@@ -95,9 +95,19 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
 enum class AppStyle(val label: String, val description: String) {
     VIVID("Canlı", "Renkli kartlar, gradyan başlıklar ve halka göstergeler"),
+    MIDNIGHT("Gece", "Simsiyah zemin üzerinde canlı renkler (AMOLED dostu)"),
+    MATRIX("Matrix", "Siyah zemin, yeşil fosfor, terminal havası"),
     MATERIAL_YOU("Material You", "Duvar kağıdına uyumlu renkler, yumuşak dolgulu kartlar"),
-    CORPORATE("Kurumsal", "Sade lacivert, çerçeveli kartlar"),
+    CORPORATE("Kurumsal", "Sade lacivert, çerçeveli kartlar");
+
+    val alwaysDark: Boolean get() = this == MIDNIGHT || this == MATRIX
+    val gradientHero: Boolean get() = this == VIVID || this == MIDNIGHT
+    val coloredAccents: Boolean get() = this == VIVID || this == MIDNIGHT
+    val outlinedCards: Boolean get() = this == CORPORATE || this == MATRIX
+    val hasHero: Boolean get() = this != CORPORATE
 }
+
+val MatrixGreen = Color(0xFF00FF41)
 
 val LocalAppStyle = staticCompositionLocalOf { AppStyle.VIVID }
 
@@ -155,6 +165,73 @@ private val VividDark = darkColorScheme(
     error = Color(0xFFF87171),
     errorContainer = Color(0xFF5A1D1D),
     onErrorContainer = Color(0xFFFDE4E4),
+)
+
+private val MidnightColors = darkColorScheme(
+    primary = Color(0xFFA5A3FF),
+    onPrimary = Color(0xFF14104A),
+    primaryContainer = Color(0xFF2A2670),
+    onPrimaryContainer = Color(0xFFE6E5FD),
+    secondary = Color(0xFFD0A8FF),
+    onSecondary = Color(0xFF2E1065),
+    secondaryContainer = Color(0xFF2E1C55),
+    onSecondaryContainer = Color(0xFFEFE7FD),
+    tertiary = Color(0xFFF472B6),
+    background = Color.Black,
+    onBackground = Color(0xFFECECF4),
+    surface = Color.Black,
+    onSurface = Color(0xFFECECF4),
+    surfaceVariant = Color(0xFF1A1A24),
+    onSurfaceVariant = Color(0xFF9EA0B8),
+    surfaceContainerLowest = Color(0xFF0D0D14),
+    surfaceContainerLow = Color(0xFF101018),
+    surfaceContainer = Color(0xFF14141D),
+    surfaceContainerHigh = Color(0xFF1A1A25),
+    surfaceContainerHighest = Color(0xFF21212D),
+    outline = Color(0xFF5E6078),
+    outlineVariant = Color(0xFF1E1E2A),
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF4A1515),
+    onErrorContainer = Color(0xFFFDE4E4),
+)
+
+private val MatrixColors = darkColorScheme(
+    primary = MatrixGreen,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF003B12),
+    onPrimaryContainer = Color(0xFFB8FFC8),
+    secondary = Color(0xFF00C832),
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF00280C),
+    onSecondaryContainer = Color(0xFF9DFFB5),
+    tertiary = Color(0xFF39FF14),
+    background = Color.Black,
+    onBackground = Color(0xFFB8FFC8),
+    surface = Color.Black,
+    onSurface = Color(0xFFB8FFC8),
+    surfaceVariant = Color(0xFF06200D),
+    onSurfaceVariant = Color(0xFF4FCB6E),
+    surfaceContainerLowest = Color(0xFF020B05),
+    surfaceContainerLow = Color(0xFF031007),
+    surfaceContainer = Color(0xFF041409),
+    surfaceContainerHigh = Color(0xFF06190B),
+    surfaceContainerHighest = Color(0xFF08200F),
+    outline = Color(0xFF1F7A3A),
+    outlineVariant = Color(0xFF0D3A1B),
+    error = Color(0xFFFF4D4D),
+    onError = Color.Black,
+    errorContainer = Color(0xFF3A0A0A),
+    onErrorContainer = Color(0xFFFFB4B4),
+    inverseSurface = MatrixGreen,
+    inverseOnSurface = Color.Black,
+)
+
+private val MatrixStatus = StatusColors(
+    success = MatrixGreen,
+    warning = Color(0xFFFFD400),
+    danger = Color(0xFFFF4D4D),
+    neutral = Color(0xFF2E8B57),
+    info = Color(0xFF7CFFB2),
 )
 
 private val YouLight = lightColorScheme(
@@ -222,6 +299,20 @@ private val AppTypography = Typography(
     labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
 )
 
+private val MatrixTypography = AppTypography.run {
+    val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = mono), displayMedium = displayMedium.copy(fontFamily = mono),
+        displaySmall = displaySmall.copy(fontFamily = mono), headlineLarge = headlineLarge.copy(fontFamily = mono),
+        headlineMedium = headlineMedium.copy(fontFamily = mono), headlineSmall = headlineSmall.copy(fontFamily = mono),
+        titleLarge = titleLarge.copy(fontFamily = mono), titleMedium = titleMedium.copy(fontFamily = mono),
+        titleSmall = titleSmall.copy(fontFamily = mono), bodyLarge = bodyLarge.copy(fontFamily = mono),
+        bodyMedium = bodyMedium.copy(fontFamily = mono), bodySmall = bodySmall.copy(fontFamily = mono),
+        labelLarge = labelLarge.copy(fontFamily = mono), labelMedium = labelMedium.copy(fontFamily = mono),
+        labelSmall = labelSmall.copy(fontFamily = mono),
+    )
+}
+
 @Composable
 fun QsaTheme(
     style: AppStyle = AppStyle.VIVID,
@@ -229,9 +320,11 @@ fun QsaTheme(
     useDynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val dark = darkOverride ?: isSystemInDarkTheme()
+    val dark = style.alwaysDark || (darkOverride ?: isSystemInDarkTheme())
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = when (style) {
+        AppStyle.MIDNIGHT -> MidnightColors
+        AppStyle.MATRIX -> MatrixColors
         AppStyle.CORPORATE -> if (dark) DarkColors else LightColors
         AppStyle.VIVID -> if (dark) VividDark else VividLight
         AppStyle.MATERIAL_YOU -> when {
@@ -243,12 +336,16 @@ fun QsaTheme(
     }
     val shapes = if (style == AppStyle.CORPORATE) AppShapes else RoundedShapes
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalStatusColors provides if (dark) DarkStatus else LightStatus,
+        LocalStatusColors provides when {
+            style == AppStyle.MATRIX -> MatrixStatus
+            dark -> DarkStatus
+            else -> LightStatus
+        },
         LocalAppStyle provides style,
     ) {
         MaterialTheme(
             colorScheme = colors,
-            typography = AppTypography,
+            typography = if (style == AppStyle.MATRIX) MatrixTypography else AppTypography,
             shapes = shapes,
             content = content,
         )

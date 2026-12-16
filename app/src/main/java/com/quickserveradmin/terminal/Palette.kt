@@ -5,6 +5,12 @@ object Palette {
     const val DEFAULT_FOREGROUND = 0xFFD4D4D4.toInt()
     const val DEFAULT_BACKGROUND = 0xFF0C0C0C.toInt()
 
+    @Volatile
+    var foreground = DEFAULT_FOREGROUND
+
+    @Volatile
+    var background = DEFAULT_BACKGROUND
+
     private val ansi = intArrayOf(
         0xFF000000.toInt(), 0xFFCD3131.toInt(), 0xFF0DBC79.toInt(), 0xFFE5E510.toInt(),
         0xFF2472C8.toInt(), 0xFFBC3FBC.toInt(), 0xFF11A8CD.toInt(), 0xFFE5E5E5.toInt(),

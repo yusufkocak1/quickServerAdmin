@@ -52,7 +52,8 @@ class ServerStatusWidget : GlanceAppWidget() {
         val store = (context.applicationContext as QsaApplication).monitorStore
         store.reload()
         val state = store.state.value
-        provideContent { WidgetContent(state, System.currentTimeMillis()) }
+        val style = (context.applicationContext as QsaApplication).preferences.style.value
+        provideContent { WidgetContent(state, System.currentTimeMillis(), WidgetPalette.forStyle(style)) }
     }
 
     companion object {
@@ -86,17 +87,57 @@ class ServerStatusWidget : GlanceAppWidget() {
     }
 }
 
-private val White = ColorProvider(Color.White)
-private val WhiteSoft = ColorProvider(Color.White.copy(alpha = 0.75f))
+data class WidgetPalette(
+    val background: Int,
+    val card: Int,
+    val text: Color,
+    val soft: Color,
+    val accent: Int,
+    val track: Int,
+    val label: Int,
+    val monospace: Boolean = false,
+) {
+    companion object {
+        val VIVID = WidgetPalette(R.drawable.widget_background, R.drawable.widget_card, Color.White, Color.White.copy(alpha = 0.75f), 0xFFFFFFFF.toInt(), 0x40FFFFFF, 0xCCFFFFFF.toInt())
+        val MIDNIGHT = WidgetPalette(R.drawable.widget_background_midnight, R.drawable.widget_card, Color(0xFFECECF4), Color(0xFF9EA0B8), 0xFFA5A3FF.toInt(), 0x33A5A3FF, 0xFF9EA0B8.toInt())
+        val MATRIX = WidgetPalette(
+            R.drawable.widget_background_matrix, R.drawable.widget_card_matrix, Color(0xFF00FF41), Color(0xFF4FCB6E),
+            0xFF00FF41.toInt(), 0x3300FF41, 0xFF4FCB6E.toInt(), monospace = true,
+        )
+
+        fun forStyle(style: com.quickserveradmin.ui.theme.AppStyle) = when (style) {
+            com.quickserveradmin.ui.theme.AppStyle.MIDNIGHT -> MIDNIGHT
+            com.quickserveradmin.ui.theme.AppStyle.MATRIX -> MATRIX
+            else -> VIVID
+        }
+    }
+}
+
+val LocalWidgetPalette = androidx.compose.runtime.staticCompositionLocalOf { WidgetPalette.VIVID }
+
+private val White: ColorProvider
+    @Composable get() = ColorProvider(LocalWidgetPalette.current.text)
+
+private val WhiteSoft: ColorProvider
+    @Composable get() = ColorProvider(LocalWidgetPalette.current.soft)
+
+private val fontFamily: androidx.glance.text.FontFamily?
+    @Composable get() = if (LocalWidgetPalette.current.monospace) androidx.glance.text.FontFamily.Monospace else null
 
 @Composable
-fun WidgetContent(state: MonitorState, now: Long) {
+fun WidgetContent(state: MonitorState, now: Long, palette: WidgetPalette = WidgetPalette.VIVID) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPalette provides palette) { WidgetBody(state, now) }
+}
+
+@Composable
+private fun WidgetBody(state: MonitorState, now: Long) {
+    val palette = LocalWidgetPalette.current
     val size = LocalSize.current
     val checks = state.checks.values.sortedWith(compareBy({ ServerStatusWidget.severity(it) }, { it.serverName.lowercase() }))
     Column(
         GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_background))
+            .background(ImageProvider(palette.background))
             .cornerRadius(24.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -110,7 +151,7 @@ fun WidgetContent(state: MonitorState, now: Long) {
         when {
             checks.isEmpty() -> Text(
                 "İzlenen sunucu yok. Sunucu ayarlarından \"Bu sunucuyu izle\"yi aç.",
-                style = TextStyle(color = WhiteSoft, fontSize = 12.sp),
+                style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 12.sp),
             )
             size.width < ServerStatusWidget.MEDIUM.width || size.height < ServerStatusWidget.MEDIUM.height ->
                 CompactServer(checks.first())
@@ -138,24 +179,24 @@ private fun Header(checks: List<ServerCheck>, now: Long, compact: Boolean, legen
     val newest = checks.maxOfOrNull { it.checkedAt }
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
-            Text("Sunucular", style = TextStyle(color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            Text("Sunucular", style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold))
             if (checks.isNotEmpty()) {
                 Text(
                     buildString {
                         append("$online/${checks.size} çevrimiçi")
                         if (!compact && newest != null && !legend) append(" · ").append(relative(newest, now))
                     },
-                    style = TextStyle(color = WhiteSoft, fontSize = 11.sp),
+                    style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 11.sp),
                     maxLines = 1,
                 )
             }
         }
         if (legend) {
-            Text("CPU · RAM · Disk", style = TextStyle(color = WhiteSoft, fontSize = 10.sp))
+            Text("CPU · RAM · Disk", style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp))
             Spacer(GlanceModifier.width(8.dp))
         }
         Box(
-            GlanceModifier.size(32.dp).background(ImageProvider(R.drawable.widget_card)).cornerRadius(16.dp)
+            GlanceModifier.size(32.dp).background(ImageProvider(LocalWidgetPalette.current.card)).cornerRadius(16.dp)
                 .clickable(actionRunCallback<RefreshAction>()),
             contentAlignment = Alignment.Center,
         ) {
@@ -174,7 +215,9 @@ private fun StatusDot(color: Color) {
     Image(
         provider = ImageProvider(R.drawable.widget_dot),
         contentDescription = null,
-        colorFilter = ColorFilter.tint(ColorProvider(color)),
+        colorFilter = ColorFilter.tint(
+            ColorProvider(if (LocalWidgetPalette.current.monospace && color == Color(WidgetGraphics.GOOD)) Color(0xFF00FF41) else color),
+        ),
         modifier = GlanceModifier.size(9.dp),
     )
 }
@@ -186,7 +229,7 @@ private fun CompactRow(check: ServerCheck) {
     Row(
         GlanceModifier
             .fillMaxWidth()
-            .background(ImageProvider(R.drawable.widget_card))
+            .background(ImageProvider(LocalWidgetPalette.current.card))
             .cornerRadius(14.dp)
             .padding(horizontal = 10.dp, vertical = 7.dp)
             .clickable(actionStartActivity<MainActivity>()),
@@ -195,12 +238,12 @@ private fun CompactRow(check: ServerCheck) {
         StatusDot(color)
         Spacer(GlanceModifier.width(8.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Text(check.serverName, style = TextStyle(color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-            Text(status, style = TextStyle(color = WhiteSoft, fontSize = 11.sp), maxLines = 1)
+            Text(check.serverName, style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(status, style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 11.sp), maxLines = 1)
         }
         if (check.reachable) {
             Image(
-                provider = ImageProvider(WidgetGraphics.rings(context, gauges(check), ringDp = 30f, gapDp = 5f, showLabels = false)),
+                provider = ImageProvider(themedRings(context, check, ringDp = 30f, gapDp = 5f, showLabels = false)),
                 contentDescription = "CPU, bellek ve disk kullanımı",
             )
         }
@@ -215,16 +258,16 @@ private fun CompactServer(check: ServerCheck) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusDot(color)
             Spacer(GlanceModifier.width(6.dp))
-            Text(check.serverName, style = TextStyle(color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            Text(check.serverName, style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 13.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
         Spacer(GlanceModifier.height(6.dp))
         if (check.reachable) {
             Image(
-                provider = ImageProvider(WidgetGraphics.rings(context, gauges(check), ringDp = 38f, gapDp = 8f)),
+                provider = ImageProvider(themedRings(context, check, ringDp = 38f, gapDp = 8f)),
                 contentDescription = status,
             )
         } else {
-            Text(status, style = TextStyle(color = ColorProvider(color), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            Text(status, style = TextStyle(fontFamily = fontFamily, color = ColorProvider(color), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         }
     }
 }
@@ -236,7 +279,7 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChar
     Column(
         GlanceModifier
             .fillMaxWidth()
-            .background(ImageProvider(R.drawable.widget_card))
+            .background(ImageProvider(LocalWidgetPalette.current.card))
             .cornerRadius(16.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .clickable(actionStartActivity<MainActivity>()),
@@ -246,14 +289,14 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChar
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(color)
                     Spacer(GlanceModifier.width(6.dp))
-                    Text(check.serverName, style = TextStyle(color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(check.serverName, style = TextStyle(fontFamily = fontFamily, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 }
                 Spacer(GlanceModifier.height(2.dp))
-                Text(status, style = TextStyle(color = WhiteSoft, fontSize = 11.sp), maxLines = 1)
+                Text(status, style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 11.sp), maxLines = 1)
             }
             if (check.reachable) {
                 Image(
-                    provider = ImageProvider(WidgetGraphics.rings(context, gauges(check), ringDp = 34f, gapDp = 6f)),
+                    provider = ImageProvider(themedRings(context, check, ringDp = 34f, gapDp = 6f)),
                     contentDescription = "CPU, bellek ve disk kullanımı",
                 )
             }
@@ -263,15 +306,24 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, showChar
             if (series.count { it != null } >= 2) {
                 Spacer(GlanceModifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("CPU · son ${history.size} kontrol", style = TextStyle(color = WhiteSoft, fontSize = 10.sp))
+                    Text("CPU · son ${history.size} kontrol", style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 10.sp))
                 }
                 Image(
-                    provider = ImageProvider(WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = 30f)),
+                    provider = ImageProvider(WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = 30f, color = LocalWidgetPalette.current.accent)),
                     contentDescription = "CPU geçmişi",
                 )
             }
         }
     }
+}
+
+@Composable
+private fun themedRings(context: Context, check: ServerCheck, ringDp: Float, gapDp: Float, showLabels: Boolean = true): android.graphics.Bitmap {
+    val palette = LocalWidgetPalette.current
+    return WidgetGraphics.rings(
+        context, gauges(check), ringDp, gapDp, showLabels,
+        accent = palette.accent, trackColor = palette.track, labelColor = palette.label, monospace = palette.monospace,
+    )
 }
 
 private fun gauges(check: ServerCheck) = listOf(

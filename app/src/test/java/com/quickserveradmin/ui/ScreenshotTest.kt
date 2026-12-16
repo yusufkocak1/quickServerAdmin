@@ -104,6 +104,44 @@ class ScreenshotTest {
     fun styleCorporateDark() = capture("style_corporate_3_dashboard_dark", dark = true, style = AppStyle.CORPORATE) { DashboardSample() }
 
     @Test
+    fun styleMidnightList() = capture("style_midnight_1_list", style = AppStyle.MIDNIGHT) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun styleMidnightDashboard() = capture("style_midnight_2_dashboard", style = AppStyle.MIDNIGHT) { DashboardSample() }
+
+    @Test
+    fun styleMidnightTerminal() = themedTerminal("style_midnight_3_terminal", AppStyle.MIDNIGHT)
+
+    @Test
+    fun styleMatrixList() = capture("style_matrix_1_list", style = AppStyle.MATRIX) { ServerListContent(servers, health, {}, {}, {}, {}, {}) }
+
+    @Test
+    fun styleMatrixDashboard() = capture("style_matrix_2_dashboard", style = AppStyle.MATRIX) { DashboardSample() }
+
+    @Test
+    fun styleMatrixTerminal() = themedTerminal("style_matrix_3_terminal", AppStyle.MATRIX)
+
+    private fun themedTerminal(name: String, style: AppStyle) {
+        val (foreground, background) = com.quickserveradmin.ui.server.terminalColorsFor(style)
+        com.quickserveradmin.terminal.Palette.foreground = foreground
+        com.quickserveradmin.terminal.Palette.background = background
+        val session = FakeSession(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        session.show(
+            "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# docker ps --format 'table {{.Names}}  {{.Status}}'\r\n" +
+                "NAMES            STATUS\r\nportainer        Up 3 days\r\njenkins          Up 3 days\r\nnginx            Up 12 hours\r\n" +
+                "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# uptime\r\n 19:42:11 up 13 days, 21:04,  1 user,  load average: 0.84, 0.66, 0.51\r\n" +
+                "\u001b[1;32mroot@prod-vds\u001b[0m:\u001b[1;34m~\u001b[0m# ",
+        )
+        Thread.sleep(200)
+        capture(name, style = style) {
+            androidx.compose.foundation.layout.Column {
+                com.quickserveradmin.ui.server.SessionTabs(count = 2, selected = 0, onSelect = {}, onClose = {}, onAdd = {})
+                com.quickserveradmin.ui.server.TerminalView(shell = session, fontSize = 12f, onSizeChanged = { _, _ -> }, onRestart = {})
+            }
+        }
+    }
+
+    @Test
     fun serverList() = capture("01_server_list") {
         ServerListContent(
             servers = servers,

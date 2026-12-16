@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import com.quickserveradmin.ui.theme.LocalStatusColors
 import com.quickserveradmin.ui.theme.AppStyle
 import com.quickserveradmin.ui.theme.LocalAppStyle
+import com.quickserveradmin.ui.theme.MatrixGreen
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.material3.LocalContentColor
@@ -72,7 +75,12 @@ fun AppCard(
             else -> MaterialTheme.colorScheme.surfaceContainerLowest
         },
     )
-    val border = if (style == AppStyle.CORPORATE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+    val border = when {
+        style == AppStyle.MATRIX -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        style == AppStyle.MIDNIGHT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        style.outlinedCards -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        else -> null
+    }
     val elevation = CardDefaults.cardElevation(defaultElevation = if (style == AppStyle.VIVID) 1.dp else 0.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier, colors = colors, border = border, elevation = elevation, shape = MaterialTheme.shapes.large) {
@@ -91,11 +99,14 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     val scheme = MaterialTheme.colorScheme
     val background = when (style) {
         AppStyle.VIVID -> Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFDB2777)))
+        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(Color(0xFF3730A3), Color(0xFF6D28D9), Color(0xFFBE185D)))
+        AppStyle.MATRIX -> Brush.verticalGradient(listOf(Color(0xFF001A08), Color.Black))
         AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(scheme.primaryContainer, scheme.secondaryContainer))
         AppStyle.CORPORATE -> Brush.linearGradient(listOf(scheme.surfaceContainerLowest, scheme.surfaceContainerLowest))
     }
     val contentColor = when (style) {
-        AppStyle.VIVID -> Color.White
+        AppStyle.VIVID, AppStyle.MIDNIGHT -> Color.White
+        AppStyle.MATRIX -> MatrixGreen
         AppStyle.MATERIAL_YOU -> scheme.onPrimaryContainer
         AppStyle.CORPORATE -> scheme.onSurface
     }
@@ -103,8 +114,15 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
         modifier
             .clip(MaterialTheme.shapes.large)
             .background(background)
-            .then(if (style == AppStyle.CORPORATE) Modifier.border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large) else Modifier),
+            .then(
+                when (style) {
+                    AppStyle.CORPORATE -> Modifier.border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large)
+                    AppStyle.MATRIX -> Modifier.border(1.dp, MatrixGreen.copy(alpha = 0.6f), MaterialTheme.shapes.large)
+                    else -> Modifier
+                },
+            ),
     ) {
+        if (style == AppStyle.MATRIX) MatrixRain(Modifier.matchParentSize())
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Column(Modifier.padding(20.dp), content = content)
         }
@@ -180,17 +198,20 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composa
 fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 40.dp) {
     val style = LocalAppStyle.current
     val background = when (style) {
-        AppStyle.VIVID -> Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.75f)))
+        AppStyle.VIVID, AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.75f)))
+        AppStyle.MATRIX -> Brush.linearGradient(listOf(Color(0xFF00280C), Color(0xFF00280C)))
         AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondaryContainer))
         AppStyle.CORPORATE -> Brush.linearGradient(listOf(tint.copy(alpha = 0.10f), tint.copy(alpha = 0.10f)))
     }
     val iconTint = when (style) {
-        AppStyle.VIVID -> Color.White
+        AppStyle.VIVID, AppStyle.MIDNIGHT -> Color.White
+        AppStyle.MATRIX -> MatrixGreen
         AppStyle.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
         AppStyle.CORPORATE -> tint
     }
     Box(
-        modifier.size(size).clip(if (style == AppStyle.CORPORATE) MaterialTheme.shapes.medium else MaterialTheme.shapes.small).background(background),
+        modifier.size(size).clip(if (style.outlinedCards) MaterialTheme.shapes.medium else MaterialTheme.shapes.small).background(background)
+            .then(if (style == AppStyle.MATRIX) Modifier.border(1.dp, MatrixGreen.copy(alpha = 0.5f), MaterialTheme.shapes.medium) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(size * 0.55f))
@@ -204,18 +225,23 @@ fun InitialsBadge(text: String, modifier: Modifier = Modifier, size: Dp = 44.dp)
     val style = LocalAppStyle.current
     val palette = listOf(Color(0xFF4F46E5), Color(0xFF0EA5E9), Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFDB2777), Color(0xFF7C3AED))
     val accent = palette[Math.floorMod(text.hashCode(), palette.size)]
-    val background = when (style) {
-        AppStyle.VIVID -> Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.7f)))
+    val background = when {
+        style.coloredAccents -> Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.7f)))
         else -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primaryContainer))
     }
     Box(
-        modifier.size(size).clip(if (style == AppStyle.CORPORATE) MaterialTheme.shapes.medium else CircleShape).background(background),
+        modifier.size(size).clip(if (style.outlinedCards) MaterialTheme.shapes.medium else CircleShape).background(background)
+            .then(if (style == AppStyle.MATRIX) Modifier.border(1.dp, MatrixGreen.copy(alpha = 0.5f), MaterialTheme.shapes.medium) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             initials,
             style = MaterialTheme.typography.titleMedium,
-            color = if (style == AppStyle.VIVID) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+            color = when {
+                style.coloredAccents -> Color.White
+                style == AppStyle.MATRIX -> MatrixGreen
+                else -> MaterialTheme.colorScheme.onPrimaryContainer
+            },
         )
     }
 }
@@ -255,5 +281,34 @@ fun KeyValueRow(label: String, value: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun MatrixRain(modifier: Modifier = Modifier, seed: Int = 7) {
+    val glyphs = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ0123456789ABCDEF".toCharArray()
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    Canvas(modifier) {
+        val random = java.util.Random(seed.toLong())
+        val column = 14.dp.toPx()
+        val row = 14.dp.toPx()
+        var x = 4.dp.toPx()
+        while (x < size.width) {
+            val head = random.nextInt((size.height / row).toInt() + 6)
+            val length = 4 + random.nextInt(9)
+            for (i in 0 until length) {
+                val y = (head - i) * row
+                if (y < -row || y > size.height) continue
+                val alpha = if (i == 0) 0.26f else 0.13f * (1f - i.toFloat() / length)
+                drawText(
+                    measurer,
+                    glyphs[random.nextInt(glyphs.size)].toString(),
+                    topLeft = Offset(x, y),
+                    style = style.copy(color = (if (i == 0) Color(0xFFCCFFD8) else MatrixGreen).copy(alpha = alpha)),
+                )
+            }
+            x += column
+        }
     }
 }

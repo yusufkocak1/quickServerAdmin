@@ -239,7 +239,8 @@ private fun StatusCard(
         CorporateStatusCard(server, connection, reachabilityMillis, reachabilityChecked, stats, onConnect, onTrust)
         return
     }
-    val vivid = LocalAppStyle.current == AppStyle.VIVID
+    val appStyle = LocalAppStyle.current
+    val vivid = appStyle.gradientHero
     HeroCard(Modifier.fillMaxWidth()) {
         val current = stats?.getOrNull()
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -275,8 +276,16 @@ private fun StatusCard(
         when (connection) {
             is ConnectionState.Connected -> when {
                 current != null -> {
-                    val arc = if (vivid) Color.White else MaterialTheme.colorScheme.primary
-                    val track = if (vivid) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                    val arc = when {
+                        vivid -> Color.White
+                        appStyle == AppStyle.MATRIX -> com.quickserveradmin.ui.theme.MatrixGreen
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    val track = when {
+                        vivid -> Color.White.copy(alpha = 0.22f)
+                        appStyle == AppStyle.MATRIX -> com.quickserveradmin.ui.theme.MatrixGreen.copy(alpha = 0.18f)
+                        else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+                    }
                     val context = LocalContext.current
                     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -309,7 +318,7 @@ private fun StatusCard(
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = onConnect,
-                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.buttonColors(),
                 ) { Text("Bağlan") }
             }
             is ConnectionState.Failed -> {
@@ -322,7 +331,7 @@ private fun StatusCard(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onConnect,
-                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF4F46E5)) else ButtonDefaults.buttonColors(),
+                    colors = if (vivid) ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primaryContainer) else ButtonDefaults.buttonColors(),
                 ) { Text("Tekrar dene") }
             }
         }

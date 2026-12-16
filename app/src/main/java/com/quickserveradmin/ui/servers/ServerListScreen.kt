@@ -137,7 +137,7 @@ fun ServerListContent(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (appStyle != AppStyle.CORPORATE) {
+                if (appStyle.hasHero) {
                     item { SummaryHero(servers.size, health) }
                     item { SectionHeader("Sunucular") }
                 } else {

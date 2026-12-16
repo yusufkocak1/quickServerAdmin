@@ -70,8 +70,8 @@ internal class TerminalLine(val cols: Int) {
         var foreground = fg[i]
         var background = bg[i]
         if ((f and TerminalEmulator.INVERSE != 0) xor isCursor) {
-            val resolvedFg = if (foreground == Palette.DEFAULT) Palette.DEFAULT_FOREGROUND else foreground
-            val resolvedBg = if (background == Palette.DEFAULT) Palette.DEFAULT_BACKGROUND else background
+            val resolvedFg = if (foreground == Palette.DEFAULT) Palette.foreground else foreground
+            val resolvedBg = if (background == Palette.DEFAULT) Palette.background else background
             foreground = resolvedBg
             background = resolvedFg
         }

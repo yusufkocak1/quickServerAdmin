@@ -25,11 +25,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quickserveradmin.data.AppPreferences
 import com.quickserveradmin.ui.components.AppCard
 import com.quickserveradmin.ui.theme.AppStyle
+import androidx.glance.appwidget.updateAll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeScreen(preferences: AppPreferences, onBack: () -> Unit) {
     val current by preferences.style.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(current) {
+        runCatching { com.quickserveradmin.monitor.ServerStatusWidget().updateAll(context) }
+    }
     Scaffold(
         topBar = {
             TopAppBar(

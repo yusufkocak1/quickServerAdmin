@@ -29,6 +29,20 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val style by app.preferences.style.collectAsState()
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            androidx.compose.runtime.LaunchedEffect(style, systemDark) {
+                val barStyle = if (style.alwaysDark || systemDark) {
+                    androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+            androidx.compose.runtime.SideEffect {
+                val (foreground, background) = com.quickserveradmin.ui.server.terminalColorsFor(style)
+                com.quickserveradmin.terminal.Palette.foreground = foreground
+                com.quickserveradmin.terminal.Palette.background = background
+            }
             QsaTheme(style = style) {
                 QsaApp(
                     appLock = app.appLock,

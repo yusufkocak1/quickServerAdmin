@@ -162,6 +162,11 @@ fun TerminalView(
     snippets: List<Snippet> = emptyList(),
 ) {
     var snippetSheetOpen by remember { mutableStateOf(false) }
+    val terminalColors = terminalColorsFor(com.quickserveradmin.ui.theme.LocalAppStyle.current)
+    androidx.compose.runtime.SideEffect {
+        Palette.foreground = terminalColors.first
+        Palette.background = terminalColors.second
+    }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var ctrlActive by remember { mutableStateOf(false) }
@@ -187,7 +192,7 @@ fun TerminalView(
         fontSize = fontSize.sp,
         lineHeight = (fontSize * 1.25f).sp,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-        color = Color(Palette.DEFAULT_FOREGROUND),
+        color = Color(terminalColors.first),
     )
 
     fun sendTyped(text: String) {
@@ -215,7 +220,7 @@ fun TerminalView(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color(Palette.DEFAULT_BACKGROUND))
+                .background(Color(terminalColors.second))
                 .padding(horizontal = 4.dp)
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -486,9 +491,9 @@ private fun SelectTextDialog(shell: TerminalSession, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(16.dp),
                 )
                 SelectionContainer(
-                    Modifier.weight(1f).fillMaxWidth().background(Color(Palette.DEFAULT_BACKGROUND)).verticalScroll(scroll).padding(8.dp),
+                    Modifier.weight(1f).fillMaxWidth().background(Color(Palette.background)).verticalScroll(scroll).padding(8.dp),
                 ) {
-                    Text(text, color = Color(Palette.DEFAULT_FOREGROUND), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                    Text(text, color = Color(Palette.foreground), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
@@ -539,4 +544,10 @@ private fun SnippetSheet(snippets: List<Snippet>, onDismiss: () -> Unit, onRun: 
             }
         }
     }
+}
+
+fun terminalColorsFor(style: com.quickserveradmin.ui.theme.AppStyle): Pair<Int, Int> = when (style) {
+    com.quickserveradmin.ui.theme.AppStyle.MATRIX -> 0xFF00FF41.toInt() to 0xFF000000.toInt()
+    com.quickserveradmin.ui.theme.AppStyle.MIDNIGHT -> Palette.DEFAULT_FOREGROUND to 0xFF000000.toInt()
+    else -> Palette.DEFAULT_FOREGROUND to Palette.DEFAULT_BACKGROUND
 }

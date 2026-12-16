@@ -114,13 +114,17 @@ internal fun ShortcutCard(
         color = if (style == com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = MaterialTheme.shapes.large,
         shadowElevation = if (style == com.quickserveradmin.ui.theme.AppStyle.VIVID) 1.dp else 0.dp,
-        border = if (style == com.quickserveradmin.ui.theme.AppStyle.CORPORATE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        border = when (style) {
+            com.quickserveradmin.ui.theme.AppStyle.MATRIX -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            com.quickserveradmin.ui.theme.AppStyle.CORPORATE, com.quickserveradmin.ui.theme.AppStyle.MIDNIGHT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            else -> null
+        },
     ) {
         Column(Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 IconBadge(
                     shortcut.type.icon,
-                    tint = if (com.quickserveradmin.ui.theme.LocalAppStyle.current == com.quickserveradmin.ui.theme.AppStyle.VIVID) shortcut.type.accent else MaterialTheme.colorScheme.primary,
+                    tint = if (com.quickserveradmin.ui.theme.LocalAppStyle.current.coloredAccents) shortcut.type.accent else MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.weight(1f))
                 Box {

@@ -47,9 +47,14 @@ class WidgetRenderTest {
     )
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun render(name: String, size: DpSize, data: MonitorState = state): Unit = runBlocking {
+    private fun render(
+        name: String,
+        size: DpSize,
+        data: MonitorState = state,
+        palette: com.quickserveradmin.monitor.WidgetPalette = com.quickserveradmin.monitor.WidgetPalette.VIVID,
+    ): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val result = GlanceRemoteViews().compose(context, size) { WidgetContent(data, now) }
+        val result = GlanceRemoteViews().compose(context, size) { WidgetContent(data, now, palette) }
         val view = result.remoteViews.apply(context, FrameLayout(context))
         val density = context.resources.displayMetrics.density
         val width = (size.width.value * density).toInt()
@@ -71,6 +76,12 @@ class WidgetRenderTest {
 
     @Test
     fun large() = render("large", ServerStatusWidget.LARGE)
+
+    @Test
+    fun midnight() = render("midnight_large", ServerStatusWidget.LARGE, palette = com.quickserveradmin.monitor.WidgetPalette.MIDNIGHT)
+
+    @Test
+    fun matrix() = render("matrix_large", ServerStatusWidget.LARGE, palette = com.quickserveradmin.monitor.WidgetPalette.MATRIX)
 
     @Test
     fun empty() = render("empty", ServerStatusWidget.MEDIUM, MonitorState())
