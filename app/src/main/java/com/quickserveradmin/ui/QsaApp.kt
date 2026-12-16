@@ -27,6 +27,8 @@ import com.quickserveradmin.ui.settings.SnippetsScreen
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Backup
+import com.quickserveradmin.ui.settings.BackupScreen
 import androidx.compose.material.icons.filled.MonitorHeart
 import com.quickserveradmin.ui.settings.ThemeScreen
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +92,7 @@ private fun AppNavigation(repository: ServerRepository) {
                 entries = listOf(
                     SettingsEntry("Tema", "Canlı, Material You veya Kurumsal", Icons.Default.Palette) { navController.navigate("theme") },
                     SettingsEntry("Hazır komutlar", "Terminalde tek dokunuşla çalıştır", Icons.Default.Bolt) { navController.navigate("snippets") },
+                    SettingsEntry("Yedekleme", "Şifreli yedek al veya geri yükle", Icons.Default.Backup) { navController.navigate("backup") },
                     SettingsEntry("İzlemeyi şimdi çalıştır", "İzlenen sunucuları hemen kontrol et (normalde 15 dakikada bir)", Icons.Default.MonitorHeart) {
                         com.quickserveradmin.monitor.MonitorWorker.runNow(app)
                         android.widget.Toast.makeText(app, "Kontrol başlatıldı", android.widget.Toast.LENGTH_SHORT).show()
@@ -99,6 +102,9 @@ private fun AppNavigation(repository: ServerRepository) {
         }
         composable("theme") {
             ThemeScreen(preferences = (LocalContext.current.applicationContext as com.quickserveradmin.QsaApplication).preferences, onBack = { navController.popBackStack() })
+        }
+        composable("backup") {
+            BackupScreen(servers = repository, snippets = snippetRepository, onBack = { navController.popBackStack() })
         }
         composable("snippets") {
             SnippetsScreen(repository = snippetRepository, onBack = { navController.popBackStack() })

@@ -48,6 +48,8 @@ class ServerRepository(context: Context) {
         if (list.any { it.id == server.id }) list.map { if (it.id == server.id) server else it } else list + server
     }
 
+    suspend fun replaceAll(servers: List<Server>) = update { servers }
+
     suspend fun delete(id: String) = update { list -> list.filterNot { it.id == id } }
 
     private suspend fun update(transform: (List<Server>) -> List<Server>) = withContext(Dispatchers.IO) {
