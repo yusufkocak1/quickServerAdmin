@@ -12,11 +12,16 @@ import javax.net.ssl.X509TrustManager
 
 object HttpClients {
 
-    fun build(allowInsecureTls: Boolean, baseHost: String?, authHeaders: () -> Map<String, String>): OkHttpClient =
+    fun build(
+        allowInsecureTls: Boolean,
+        baseHost: String?,
+        useCookies: Boolean = true,
+        authHeaders: () -> Map<String, String>,
+    ): OkHttpClient =
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
-            .cookieJar(MemoryCookieJar())
+            .apply { if (useCookies) cookieJar(MemoryCookieJar()) }
             .addNetworkInterceptor { chain ->
                 val request = chain.request()
                 if (!request.url.host.equals(baseHost, ignoreCase = true)) return@addNetworkInterceptor chain.proceed(request)

@@ -28,7 +28,7 @@ class PortainerClient(
     @Volatile
     private var jwt: String? = null
 
-    private val http = HttpClients.build(allowInsecureTls, base.toHttpUrlOrNull()?.host) {
+    private val http = HttpClients.build(allowInsecureTls, base.toHttpUrlOrNull()?.host, useCookies = false) {
         when {
             useApiKey -> mapOf("X-API-Key" to secret)
             jwt != null -> mapOf("Authorization" to "Bearer $jwt")
@@ -121,10 +121,15 @@ class PortainerClient(
         response.close()
         val message = when (response.code) {
             401 -> if (useApiKey) "Portainer API anahtarı geçersiz." else "Portainer oturumu reddedildi."
-            403 -> "Bu işlem için Portainer yetkin yok."
+            403 -> if (detail?.message?.contains("access denied", ignoreCase = true) == true) {
+                "Portainer kullanıcının bu kaynak üzerinde yetkisi yok. Kullanıcıyı Portainer'da yönetici yap (Users → kullanıcı → Administrator) " +
+                    "veya bir yöneticinin API anahtarını kullan."
+            } else {
+                "Portainer isteği reddetti (403)."
+            }
             404 -> "Portainer'da bulunamadı."
             else -> "Portainer HTTP ${response.code}"
-        } + (detail?.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
+        } + (detail?.message?.takeIf { it.isNotBlank() && response.code != 403 }?.let { ": $it" } ?: "")
         throw PortainerException(message, response.code)
     }
 

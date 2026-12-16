@@ -147,6 +147,22 @@ class PortainerClientTest {
     }
 
     @Test
+    fun explainsMissingResourcePermission() = runBlocking {
+        requirePortainer()
+        val user = PortainerClient(url!!, "deployer-test", "DeployerPass123", allowInsecureTls = true)
+        val admin = passwordClient
+        val endpoint = admin.endpoints().single { it.name == "local" }.id
+        val target = admin.containers(endpoint).single { it.name == "ext-a" }.id
+        try {
+            user.containerAction(endpoint, target, ContainerAction.RESTART)
+            fail()
+        } catch (e: PortainerException) {
+            assertEquals(403, e.code)
+            assertTrue(e.message!!, e.message!!.contains("yönetici"))
+        }
+    }
+
+    @Test
     fun usesConscryptLikeAndroid() {
         assertEquals("Conscrypt", javax.net.ssl.SSLContext.getInstance("TLS").provider.name)
     }
