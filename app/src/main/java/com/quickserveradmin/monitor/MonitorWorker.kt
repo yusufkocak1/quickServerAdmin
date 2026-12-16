@@ -42,6 +42,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val ids = monitored.map { it.id }.toSet()
         store.update { it.retain(ids) }
         runCatching { ServerStatusWidget().updateAll(applicationContext) }
+        runCatching { JenkinsPipelinesWidget().updateAll(applicationContext) }
         return Result.success()
     }
 

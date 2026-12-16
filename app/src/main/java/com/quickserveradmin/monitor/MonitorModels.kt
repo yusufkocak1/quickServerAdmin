@@ -7,7 +7,14 @@ import kotlinx.serialization.Serializable
 data class ContainerSnapshot(val name: String, val state: String)
 
 @Serializable
-data class JenkinsSnapshot(val job: String, val number: Int, val result: String?)
+data class JenkinsSnapshot(
+    val job: String,
+    val number: Int,
+    val result: String?,
+    val timestamp: Long = 0,
+    val building: Boolean = false,
+    val durationMillis: Long = 0,
+)
 
 @Serializable
 data class ServerCheck(

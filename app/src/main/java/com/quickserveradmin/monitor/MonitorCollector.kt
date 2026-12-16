@@ -57,15 +57,42 @@ object MonitorCollector {
             if (jenkins != null) {
                 runCatching {
                     val client = JenkinsClient(baseUrl(jenkins, forwarder), jenkins.username, jenkins.password, jenkins.useTunnel || jenkins.allowInsecureTls)
-                    client.jobs(emptyList()).filter { !it.isFolder }.mapNotNull { job ->
-                        job.lastBuild?.let { JenkinsSnapshot(job.name, it.number, if (it.building) null else it.result) }
-                    }
+                    collectJenkins { path -> client.jobs(path) }
                 }.onSuccess { builds = it }.onFailure { errors += "Jenkins: ${it.message}" }
             }
         } finally {
             session?.disconnect()
         }
         ServerCheck(server.id, server.name, now, true, latency, diskPercent, memoryPercent, cpuPercent, containers, builds, errors)
+    }
+
+    suspend fun collectJenkins(
+        maxDepth: Int = 2,
+        maxJobs: Int = 40,
+        listJobs: suspend (List<String>) -> List<com.quickserveradmin.jenkins.JenkinsJob>,
+    ): List<JenkinsSnapshot> {
+        val result = mutableListOf<JenkinsSnapshot>()
+        suspend fun walk(path: List<String>, depth: Int) {
+            for (job in listJobs(path)) {
+                if (result.size >= maxJobs) return
+                if (job.isFolder) {
+                    if (depth < maxDepth) runCatching { walk(path + job.name, depth + 1) }
+                    continue
+                }
+                val build = job.lastBuild ?: continue
+                val name = (path + job.name).joinToString(" / ") { java.net.URLDecoder.decode(it, "UTF-8") }
+                result += JenkinsSnapshot(
+                    job = name,
+                    number = build.number,
+                    result = if (build.building) null else build.result,
+                    timestamp = build.timestamp,
+                    building = build.building,
+                    durationMillis = build.duration,
+                )
+            }
+        }
+        walk(emptyList(), 0)
+        return result
     }
 
     private fun baseUrl(shortcut: Shortcut, forwarder: PortForwarder?): String = when {

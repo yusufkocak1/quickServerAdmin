@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">QuickServerAdmin</string>
+    <string name="pipelines_widget_description">Jenkins pipeline\'larının son build durumu</string>
     <string name="widget_description">İzlenen sunucuların durumu</string>
 </resources>

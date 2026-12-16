@@ -115,13 +115,13 @@ data class WidgetPalette(
 
 val LocalWidgetPalette = androidx.compose.runtime.staticCompositionLocalOf { WidgetPalette.VIVID }
 
-private val White: ColorProvider
+internal val White: ColorProvider
     @Composable get() = ColorProvider(LocalWidgetPalette.current.text)
 
-private val WhiteSoft: ColorProvider
+internal val WhiteSoft: ColorProvider
     @Composable get() = ColorProvider(LocalWidgetPalette.current.soft)
 
-private val fontFamily: androidx.glance.text.FontFamily?
+internal val fontFamily: androidx.glance.text.FontFamily?
     @Composable get() = if (LocalWidgetPalette.current.monospace) androidx.glance.text.FontFamily.Monospace else null
 
 @Composable
@@ -211,7 +211,7 @@ private fun Header(checks: List<ServerCheck>, now: Long, compact: Boolean, legen
 }
 
 @Composable
-private fun StatusDot(color: Color) {
+internal fun StatusDot(color: Color) {
     Image(
         provider = ImageProvider(R.drawable.widget_dot),
         contentDescription = null,
@@ -332,7 +332,7 @@ private fun gauges(check: ServerCheck) = listOf(
     WidgetGraphics.Gauge("Disk", check.diskPercent),
 )
 
-private fun relative(time: Long, now: Long): String =
+internal fun relative(time: Long, now: Long): String =
     DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString()
 
 class RefreshAction : ActionCallback {

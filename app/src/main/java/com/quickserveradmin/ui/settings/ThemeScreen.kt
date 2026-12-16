@@ -34,6 +34,7 @@ fun ThemeScreen(preferences: AppPreferences, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(current) {
         runCatching { com.quickserveradmin.monitor.ServerStatusWidget().updateAll(context) }
+        runCatching { com.quickserveradmin.monitor.JenkinsPipelinesWidget().updateAll(context) }
     }
     Scaffold(
         topBar = {
