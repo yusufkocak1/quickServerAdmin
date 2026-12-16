@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.quickserveradmin.data.Shortcut
+import com.quickserveradmin.data.ShortcutType
 
 enum class ServerTab(val label: String, val icon: ImageVector) {
     TERMINAL("Terminal", Icons.Default.Terminal),
@@ -66,9 +67,15 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ServerTab.TERMINAL) }
     var openShortcut by remember { mutableStateOf<Shortcut?>(null) }
+    var openInBrowser by remember { mutableStateOf(false) }
 
     openShortcut?.let { shortcut ->
-        ShortcutBrowser(viewModel = viewModel, shortcut = shortcut, onClose = { openShortcut = null })
+        val close = { openShortcut = null; openInBrowser = false }
+        if (shortcut.type == ShortcutType.JENKINS && !openInBrowser) {
+            JenkinsScreen(viewModel, shortcut, onClose = close, onOpenWeb = { openInBrowser = true })
+        } else {
+            ShortcutBrowser(viewModel = viewModel, shortcut = shortcut, onClose = close)
+        }
         return
     }
 
@@ -120,7 +127,16 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (tab == ServerTab.APPS) {
-                ShortcutsPane(viewModel, server, connection, onOpen = { openShortcut = it })
+                ShortcutsPane(
+                    viewModel,
+                    server,
+                    connection,
+                    onOpen = { openShortcut = it },
+                    onOpenWeb = {
+                        openInBrowser = true
+                        openShortcut = it
+                    },
+                )
             } else when (val state = connection) {
                 is ConnectionState.Connecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

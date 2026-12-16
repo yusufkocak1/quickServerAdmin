@@ -85,6 +85,7 @@ fun ShortcutsPane(
     server: Server?,
     connection: ConnectionState,
     onOpen: (Shortcut) -> Unit,
+    onOpenWeb: (Shortcut) -> Unit,
 ) {
     val shortcuts = server?.shortcuts.orEmpty()
     var editing by remember { mutableStateOf<Shortcut?>(null) }
@@ -113,6 +114,7 @@ fun ShortcutsPane(
                         shortcut = shortcut,
                         enabled = !shortcut.useTunnel || connected,
                         onOpen = { onOpen(shortcut) },
+                        onOpenWeb = { onOpenWeb(shortcut) },
                         onEdit = { editing = shortcut },
                         onDelete = { pendingDelete = shortcut },
                     )
@@ -163,6 +165,7 @@ private fun ShortcutCard(
     shortcut: Shortcut,
     enabled: Boolean,
     onOpen: () -> Unit,
+    onOpenWeb: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -186,6 +189,9 @@ private fun ShortcutCard(
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Menü") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text("Düzenle") }, onClick = { menuOpen = false; onEdit() })
+                        if (shortcut.type == ShortcutType.JENKINS && enabled) {
+                            DropdownMenuItem(text = { Text("Web arayüzünde aç") }, onClick = { menuOpen = false; onOpenWeb() })
+                        }
                         if (!shortcut.useTunnel) {
                             DropdownMenuItem(text = { Text("Tarayıcıda aç") }, onClick = {
                                 menuOpen = false
@@ -295,14 +301,25 @@ private fun ShortcutEditDialog(
                     useTunnel = it
                     swapHost(if (it) "localhost" else serverHost)
                 }
-                Text("Hızlı giriş (isteğe bağlı)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (type == ShortcutType.JENKINS) "Jenkins hesabı" else "Hızlı giriş (isteğe bağlı)",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (type == ShortcutType.JENKINS) {
+                    Text(
+                        "Jenkins uygulama içinde API ile açılır. Parola yerine API token önerilir: " +
+                            "Jenkins'te sağ üstten kullanıcı adın → Security → API Token → Add new token.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = username, onValueChange = { username = it },
                     label = { Text("Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
-                    label = { Text("Parola") },
+                    label = { Text(if (type == ShortcutType.JENKINS) "API token veya parola" else "Parola") },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -313,7 +330,11 @@ private fun ShortcutEditDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                SwitchRow("Açılınca otomatik giriş yap", "Giriş formunu doldurup gönderir.", autoLogin) { autoLogin = it }
+                SwitchRow(
+                    "Açılınca otomatik giriş yap",
+                    if (type == ShortcutType.JENKINS) "Web arayüzünde açıldığında giriş formunu doldurur." else "Giriş formunu doldurup gönderir.",
+                    autoLogin,
+                ) { autoLogin = it }
                 if (!useTunnel) {
                     SwitchRow(
                         "Kendinden imzalı sertifikaya izin ver",

@@ -40,7 +40,7 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { test ->
-            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS").forEach { name ->
+            listOf("QSA_TEST_SSH_PORT", "QSA_TEST_SSH_FINGERPRINT", "QSA_TEST_SSH_KEYS", "QSA_TEST_JENKINS_URL", "QSA_TEST_JENKINS_TOKEN").forEach { name ->
                 System.getenv(name)?.let { test.environment(name, it) }
             }
         }
@@ -74,8 +74,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.mwiede:jsch:0.2.21")
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
