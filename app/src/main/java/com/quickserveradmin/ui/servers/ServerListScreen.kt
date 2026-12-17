@@ -213,7 +213,7 @@ private fun ServerCard(server: Server, health: ServerHealth?, onClick: () -> Uni
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     health?.let { StatusPill(it.text, it.tone) }
                     if (server.shortcuts.isNotEmpty()) StatusPill("${server.shortcuts.size} uygulama", Tone.NEUTRAL)
-                    if (server.monitoring.enabled) StatusPill("İzleniyor", Tone.INFO)
+                    if (server.monitoring.enabled) StatusPill("İzleniyor", if (LocalAppStyle.current == AppStyle.MIDNIGHT) Tone.NEUTRAL else Tone.INFO)
                 }
             }
             Box {
@@ -230,7 +230,15 @@ private fun ServerCard(server: Server, health: ServerHealth?, onClick: () -> Uni
 @Composable
 private fun SummaryHero(total: Int, health: Map<String, ServerHealth>) {
     HeroCard(Modifier.fillMaxWidth()) {
-        Text("Genel durum", style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current.copy(alpha = 0.8f))
+        if (LocalAppStyle.current == AppStyle.MIDNIGHT) {
+            Text(
+                "GENEL DURUM",
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(1.6f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text("Genel durum", style = MaterialTheme.typography.labelLarge, color = LocalContentColor.current.copy(alpha = 0.8f))
+        }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
             SummaryNumber("$total", "Sunucu", Modifier.weight(1f))

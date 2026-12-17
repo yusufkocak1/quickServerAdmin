@@ -100,7 +100,7 @@ data class WidgetPalette(
 ) {
     companion object {
         val VIVID = WidgetPalette(R.drawable.widget_background, R.drawable.widget_card, Color.White, Color.White.copy(alpha = 0.75f), 0xFFFFFFFF.toInt(), 0x40FFFFFF, 0xCCFFFFFF.toInt())
-        val MIDNIGHT = WidgetPalette(R.drawable.widget_background_midnight, R.drawable.widget_card, Color(0xFFECECF4), Color(0xFF9EA0B8), 0xFFA5A3FF.toInt(), 0x33A5A3FF, 0xFF9EA0B8.toInt())
+        val MIDNIGHT = WidgetPalette(R.drawable.widget_background_midnight, R.drawable.widget_card_midnight, Color(0xFFF4F4F5), Color(0xFFA0A3A8), 0xFFF4F4F5.toInt(), 0xFF383B41.toInt(), 0xFFA0A3A8.toInt())
         val MATRIX = WidgetPalette(
             R.drawable.widget_background_matrix, R.drawable.widget_card_matrix, Color(0xFF00FF41), Color(0xFF4FCB6E),
             0xFF00FF41.toInt(), 0x3300FF41, 0xFF4FCB6E.toInt(), monospace = true,

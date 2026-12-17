@@ -98,14 +98,14 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
 enum class AppStyle(val label: String, val description: String) {
     VIVID("Canlı", "Renkli kartlar, gradyan başlıklar ve halka göstergeler"),
-    MIDNIGHT("Gece", "Simsiyah zemin üzerinde canlı renkler (AMOLED dostu)"),
+    MIDNIGHT("Gece", "Grafit siyah, sade ve tek renkli"),
     MATRIX("Matrix", "Siyah zemin, yeşil fosfor, terminal havası"),
     MATERIAL_YOU("Material You", "Duvar kağıdına uyumlu renkler, yumuşak dolgulu kartlar"),
     CORPORATE("Kurumsal", "Sade lacivert, çerçeveli kartlar");
 
     val alwaysDark: Boolean get() = this == MIDNIGHT || this == MATRIX
     val gradientHero: Boolean get() = this == VIVID
-    val coloredAccents: Boolean get() = this == VIVID || this == MIDNIGHT
+    val coloredAccents: Boolean get() = this == VIVID
     val outlinedCards: Boolean get() = this == CORPORATE || this == MATRIX
     val hasHero: Boolean get() = this != CORPORATE
 }
@@ -170,39 +170,41 @@ private val VividDark = darkColorScheme(
     onErrorContainer = Color(0xFFFDE4E4),
 )
 
-val MidnightLavender = Color(0xFFA5A3FF)
-
-val MidnightBackdrop = Brush.verticalGradient(
-    0f to Color(0xFF1E1B4B),
-    0.38f to Color(0xFF0A0A12),
-    1f to Color.Black,
-)
+val GraphiteCard = Color(0xFF16181C)
+val GraphiteTile = Color(0xFF2B2E34)
+val GraphiteHighlight = Color(0xFF383B41)
+val GraphiteText = Color(0xFFF4F4F5)
+val GraphiteMuted = Color(0xFFA0A3A8)
+val GraphiteDivider = Color(0xFF2A2D32)
+val MidnightLavender = GraphiteText
 
 private val MidnightColors = darkColorScheme(
-    primary = Color(0xFFA5A3FF),
-    onPrimary = Color(0xFF14104A),
-    primaryContainer = Color(0xFF2A2670),
-    onPrimaryContainer = Color(0xFFE6E5FD),
-    secondary = Color(0xFFD0A8FF),
-    onSecondary = Color(0xFF2E1065),
-    secondaryContainer = Color(0xFF2E1C55),
-    onSecondaryContainer = Color(0xFFEFE7FD),
-    tertiary = Color(0xFFF472B6),
-    background = Color.Transparent,
-    onBackground = Color(0xFFECECF4),
-    surface = Color.Transparent,
-    onSurface = Color(0xFFECECF4),
-    surfaceVariant = Color(0x26FFFFFF),
-    onSurfaceVariant = Color(0xFF9EA0B8),
-    surfaceContainerLowest = Color(0x14FFFFFF),
-    surfaceContainerLow = Color(0xFF15151F),
-    surfaceContainer = Color(0xFF17171F),
-    surfaceContainerHigh = Color(0xFF1C1C27),
-    surfaceContainerHighest = Color(0xFF23232F),
-    outline = Color(0xFF5E6078),
-    outlineVariant = Color(0x1FFFFFFF),
+    primary = GraphiteText,
+    onPrimary = Color(0xFF0B0C0E),
+    primaryContainer = GraphiteHighlight,
+    onPrimaryContainer = GraphiteText,
+    secondary = GraphiteMuted,
+    onSecondary = Color(0xFF0B0C0E),
+    secondaryContainer = GraphiteTile,
+    onSecondaryContainer = GraphiteText,
+    tertiary = GraphiteMuted,
+    background = Color(0xFF0B0C0E),
+    onBackground = GraphiteText,
+    surface = Color(0xFF0B0C0E),
+    onSurface = GraphiteText,
+    surfaceVariant = GraphiteTile,
+    onSurfaceVariant = GraphiteMuted,
+    surfaceContainerLowest = GraphiteCard,
+    surfaceContainerLow = GraphiteCard,
+    surfaceContainer = Color(0xFF1A1C20),
+    surfaceContainerHigh = Color(0xFF202227),
+    surfaceContainerHighest = GraphiteTile,
+    outline = Color(0xFF5C5F66),
+    outlineVariant = GraphiteDivider,
+    inverseSurface = GraphiteText,
+    inverseOnSurface = Color(0xFF0B0C0E),
     error = Color(0xFFF87171),
-    errorContainer = Color(0xFF4A1515),
+    errorContainer = Color(0xFF3A1A1A),
     onErrorContainer = Color(0xFFFDE4E4),
 )
 
@@ -359,13 +361,7 @@ fun QsaTheme(
             typography = if (style == AppStyle.MATRIX) MatrixTypography else AppTypography,
             shapes = shapes,
         ) {
-            if (style == AppStyle.MIDNIGHT) {
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.fillMaxSize().background(Color.Black).background(MidnightBackdrop),
-                ) { content() }
-            } else {
-                content()
-            }
+            content()
         }
     }
 }
@@ -375,7 +371,6 @@ fun androidx.compose.ui.Modifier.opaqueAppBackground(): androidx.compose.ui.Modi
     val style = LocalAppStyle.current
     val background = MaterialTheme.colorScheme.background
     return when {
-        style == AppStyle.MIDNIGHT -> this.background(Color.Black).background(MidnightBackdrop)
         background.alpha < 1f -> this.background(Color.Black)
         else -> this.background(background)
     }

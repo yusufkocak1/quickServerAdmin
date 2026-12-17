@@ -77,7 +77,7 @@ fun AppCard(
     )
     val border = when {
         style == AppStyle.MATRIX -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-        style == AppStyle.MIDNIGHT -> BorderStroke(1.dp, Color(0x14FFFFFF))
+        style == AppStyle.MIDNIGHT -> null
         style.outlinedCards -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         else -> null
     }
@@ -99,7 +99,7 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
     val scheme = MaterialTheme.colorScheme
     val background = when (style) {
         AppStyle.VIVID -> Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFFDB2777)))
-        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(Color(0x332A2670), Color(0x1AFFFFFF), Color(0x0FFFFFFF)))
+        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(com.quickserveradmin.ui.theme.GraphiteCard, com.quickserveradmin.ui.theme.GraphiteCard))
         AppStyle.MATRIX -> Brush.verticalGradient(listOf(Color(0xFF001A08), Color.Black))
         AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(scheme.primaryContainer, scheme.secondaryContainer))
         AppStyle.CORPORATE -> Brush.linearGradient(listOf(scheme.surfaceContainerLowest, scheme.surfaceContainerLowest))
@@ -119,10 +119,6 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
                 when (style) {
                     AppStyle.CORPORATE -> Modifier.border(1.dp, scheme.outlineVariant, MaterialTheme.shapes.large)
                     AppStyle.MATRIX -> Modifier.border(1.dp, MatrixGreen.copy(alpha = 0.6f), MaterialTheme.shapes.large)
-                    AppStyle.MIDNIGHT -> Modifier.border(
-                        BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0xAA6366F1), Color(0x557C3AED), Color(0x88DB2777)))),
-                        MaterialTheme.shapes.large,
-                    )
                     else -> Modifier
                 },
             ),
@@ -191,7 +187,9 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composa
     ) {
         Text(
             title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.let {
+                if (LocalAppStyle.current == AppStyle.MIDNIGHT) it.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(1.4f, androidx.compose.ui.unit.TextUnitType.Sp)) else it
+            },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
@@ -203,13 +201,15 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composa
 fun IconBadge(icon: ImageVector, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 40.dp) {
     val style = LocalAppStyle.current
     val background = when (style) {
-        AppStyle.VIVID, AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.75f)))
+        AppStyle.VIVID -> Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.75f)))
+        AppStyle.MIDNIGHT -> Brush.linearGradient(listOf(com.quickserveradmin.ui.theme.GraphiteTile, com.quickserveradmin.ui.theme.GraphiteTile))
         AppStyle.MATRIX -> Brush.linearGradient(listOf(Color(0xFF00280C), Color(0xFF00280C)))
         AppStyle.MATERIAL_YOU -> Brush.linearGradient(listOf(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondaryContainer))
         AppStyle.CORPORATE -> Brush.linearGradient(listOf(tint.copy(alpha = 0.10f), tint.copy(alpha = 0.10f)))
     }
     val iconTint = when (style) {
-        AppStyle.VIVID, AppStyle.MIDNIGHT -> Color.White
+        AppStyle.VIVID -> Color.White
+        AppStyle.MIDNIGHT -> com.quickserveradmin.ui.theme.GraphiteText
         AppStyle.MATRIX -> MatrixGreen
         AppStyle.MATERIAL_YOU -> MaterialTheme.colorScheme.onSecondaryContainer
         AppStyle.CORPORATE -> tint

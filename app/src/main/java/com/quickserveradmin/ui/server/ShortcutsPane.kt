@@ -117,7 +117,7 @@ internal fun ShortcutCard(
         shadowElevation = if (style == com.quickserveradmin.ui.theme.AppStyle.VIVID) 1.dp else 0.dp,
         border = when (style) {
             com.quickserveradmin.ui.theme.AppStyle.MATRIX -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            com.quickserveradmin.ui.theme.AppStyle.CORPORATE, com.quickserveradmin.ui.theme.AppStyle.MIDNIGHT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            com.quickserveradmin.ui.theme.AppStyle.CORPORATE -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             else -> null
         },
     ) {
