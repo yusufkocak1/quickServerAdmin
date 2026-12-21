@@ -59,7 +59,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.data.ShortcutType
 
-enum class ServerOverlay { PORTS, SERVICES }
+enum class ServerOverlay { PORTS, SERVICES, PROCESSES }
 
 enum class ServerTab(val label: String, val icon: ImageVector) {
     PANEL("Panel", Icons.Default.Dashboard),
@@ -98,6 +98,10 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
         }
         ServerOverlay.SERVICES -> {
             ServicesScreen(viewModel, onClose = { overlay = null })
+            return
+        }
+        ServerOverlay.PROCESSES -> {
+            ProcessesScreen(viewModel, onClose = { overlay = null })
             return
         }
         null -> Unit
@@ -197,6 +201,7 @@ fun ServerScreen(serverId: String, onBack: () -> Unit) {
                         openInBrowser = true
                         openShortcut = it
                     },
+                    onOpenProcesses = { overlay = ServerOverlay.PROCESSES },
                 )
             } else when (val state = connection) {
                 is ConnectionState.Idle, is ConnectionState.Connecting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

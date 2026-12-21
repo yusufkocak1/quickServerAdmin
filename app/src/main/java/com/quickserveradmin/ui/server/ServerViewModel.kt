@@ -10,6 +10,7 @@ import com.quickserveradmin.data.PortForwardRule
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.ssh.HostKeyMismatchException
 import com.quickserveradmin.ssh.PortForwarder
+import com.quickserveradmin.ssh.ProcessMonitor
 import com.quickserveradmin.ssh.ServerStats
 import com.quickserveradmin.ssh.ServerStatsCollector
 import com.quickserveradmin.ssh.SftpBrowser
@@ -358,6 +359,8 @@ class ServerViewModel(application: Application, private val serverId: String) : 
             com.quickserveradmin.ssh.Privileged(activeSession, isRoot = target.username == "root", sudoPassword = sudoPassword),
         )
     }
+
+    suspend fun processMonitor(): ProcessMonitor? = if (ensureConnected()) session?.let(::ProcessMonitor) else null
 
     fun changeFontSize(delta: Float) {
         fontSize.value = (fontSize.value + delta).coerceIn(8f, 24f)

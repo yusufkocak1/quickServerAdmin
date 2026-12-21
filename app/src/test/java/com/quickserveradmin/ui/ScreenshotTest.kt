@@ -16,6 +16,10 @@ import com.quickserveradmin.data.MonitoringSettings
 import com.quickserveradmin.data.Server
 import com.quickserveradmin.data.Shortcut
 import com.quickserveradmin.data.ShortcutType
+import com.quickserveradmin.ssh.OwnerKind
+import com.quickserveradmin.ssh.ProcessOwner
+import com.quickserveradmin.ssh.ProcessSnapshot
+import com.quickserveradmin.ssh.ProcessUsage
 import com.quickserveradmin.ssh.ServerStats
 import com.quickserveradmin.ui.components.Tone
 import com.quickserveradmin.ui.lock.LockScreen
@@ -23,6 +27,7 @@ import com.quickserveradmin.ui.lock.LockUiState
 import com.quickserveradmin.ui.server.ConnectionState
 import com.quickserveradmin.ui.server.DashboardContent
 import com.quickserveradmin.ui.server.DashboardTool
+import com.quickserveradmin.ui.server.ProcessesContent
 import com.quickserveradmin.ui.servers.ServerHealth
 import com.quickserveradmin.ui.servers.ServerListContent
 import com.quickserveradmin.ui.theme.QsaTheme
@@ -251,9 +256,28 @@ class ScreenshotTest {
             reachabilityMillis = 9,
             reachabilityChecked = true,
             tools = sampleTools,
-            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {},
+            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {}, onOpenProcesses = {},
         )
     }
+
+    private val processSnapshot = ProcessSnapshot(
+        cpuPercent = 23.4, cpus = 4, memTotal = 9_400_000_000, memAvailable = 4_100_000_000, swapTotal = 2_000_000_000, swapFree = 1_700_000_000,
+        processes = listOf(
+            processUsage(1201, "java", "jenkins", ProcessOwner(OwnerKind.CONTAINER, "jenkins"), 12.6, 1_480_000_000),
+            processUsage(1310, "postgres", "999", ProcessOwner(OwnerKind.CONTAINER, "app-database"), 3.1, 210_000_000),
+            processUsage(1311, "postgres", "999", ProcessOwner(OwnerKind.CONTAINER, "app-database"), 1.4, 95_000_000),
+            processUsage(1402, "grafana", "472", ProcessOwner(OwnerKind.CONTAINER, "grafana"), 0.8, 164_000_000),
+            processUsage(812, "dockerd", "root", ProcessOwner(OwnerKind.SERVICE, "docker"), 1.9, 118_000_000),
+            processUsage(640, "sshd", "root", ProcessOwner(OwnerKind.SERVICE, "ssh"), 0.2, 9_000_000),
+            processUsage(2207, "htop", "root", ProcessOwner(OwnerKind.PROCESS, "htop"), 0.4, 6_000_000),
+        ),
+    )
+
+    private fun processUsage(pid: Int, name: String, user: String, owner: ProcessOwner, cpu: Double, memory: Long) =
+        ProcessUsage(pid, name, user, "/usr/bin/$name", owner, cpu, memory, 0)
+
+    @Test
+    fun processes() = capture("10_processes", style = AppStyle.CORPORATE) { ProcessesContent(processSnapshot, null, false, {}, {}, {}) }
 
     @Composable
     private fun DashboardSample() {
@@ -266,7 +290,7 @@ class ScreenshotTest {
             reachabilityMillis = 38,
             reachabilityChecked = true,
             tools = sampleTools,
-            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {},
+            onConnect = {}, onTrust = {}, onSaveShortcut = {}, onDeleteShortcut = {}, onOpenShortcut = {}, onOpenShortcutWeb = {}, onOpenProcesses = {},
         )
     }
 }

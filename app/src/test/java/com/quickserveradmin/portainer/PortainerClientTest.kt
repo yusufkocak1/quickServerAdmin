@@ -163,13 +163,14 @@ class PortainerClientTest {
     }
 
     @Test
-    fun opensInteractiveShellWithApiKey() = runBlocking { checkInteractiveShell(keyClient) }
+    fun opensInteractiveShellWithApiKey() = runBlocking { checkInteractiveShell { keyClient } }
 
     @Test
-    fun opensInteractiveShellWithPassword() = runBlocking { checkInteractiveShell(passwordClient) }
+    fun opensInteractiveShellWithPassword() = runBlocking { checkInteractiveShell { passwordClient } }
 
-    private suspend fun checkInteractiveShell(client: PortainerClient) {
+    private suspend fun checkInteractiveShell(createClient: () -> PortainerClient) {
         requirePortainer()
+        val client = createClient()
         run {
             val endpoint = client.endpoints().single { it.name == "local" }.id
             val container = client.containers(endpoint).single { it.name == "webapp-web-1" }
