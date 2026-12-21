@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.AlertDialog
@@ -76,6 +77,7 @@ fun DashboardPane(
     tools: List<DashboardTool>,
     onOpenShortcut: (Shortcut) -> Unit,
     onOpenShortcutWeb: (Shortcut) -> Unit,
+    onOpenProcesses: () -> Unit,
 ) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val reachability by viewModel.reachability.collectAsStateWithLifecycle()
@@ -103,6 +105,7 @@ fun DashboardPane(
         onDeleteShortcut = viewModel::deleteShortcut,
         onOpenShortcut = onOpenShortcut,
         onOpenShortcutWeb = onOpenShortcutWeb,
+        onOpenProcesses = onOpenProcesses,
     )
 }
 
@@ -120,6 +123,7 @@ fun DashboardContent(
     onDeleteShortcut: (String) -> Unit,
     onOpenShortcut: (Shortcut) -> Unit,
     onOpenShortcutWeb: (Shortcut) -> Unit,
+    onOpenProcesses: () -> Unit,
 ) {
     var editing by remember { mutableStateOf<Shortcut?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -141,6 +145,7 @@ fun DashboardContent(
                 stats = stats,
                 onConnect = onConnect,
                 onTrust = onTrust,
+                onOpenProcesses = onOpenProcesses,
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Araçlar") }
@@ -248,14 +253,16 @@ private fun StatusCard(
     stats: Result<ServerStats>?,
     onConnect: () -> Unit,
     onTrust: (String) -> Unit,
+    onOpenProcesses: () -> Unit,
 ) {
     if (LocalAppStyle.current == AppStyle.CORPORATE) {
-        CorporateStatusCard(server, connection, reachabilityMillis, reachabilityChecked, stats, onConnect, onTrust)
+        CorporateStatusCard(server, connection, reachabilityMillis, reachabilityChecked, stats, onConnect, onTrust, onOpenProcesses)
         return
     }
     val appStyle = LocalAppStyle.current
     val vivid = appStyle.gradientHero
-    HeroCard(Modifier.fillMaxWidth()) {
+    val canOpenProcesses = connection is ConnectionState.Connected && stats?.getOrNull() != null
+    HeroCard(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable(enabled = canOpenProcesses, onClickLabel = "Sistem monitörünü aç", onClick = onOpenProcesses)) {
         val current = stats?.getOrNull()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -310,9 +317,10 @@ private fun StatusCard(
                         if (current.diskTotal > 0) RingGauge(current.diskUsed.toFloat() / current.diskTotal, "Disk", size(current.diskTotal), color = arc, trackColor = track)
                     }
                     Spacer(Modifier.height(14.dp))
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Açık: ${formatUptime(current.uptimeSeconds)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                         current.dockerRunning?.let { Text("Docker: $it konteyner", style = MaterialTheme.typography.labelMedium) }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
                 stats != null -> Text("Kaynak bilgisi alınamadı: ${stats.exceptionOrNull()?.message}", style = MaterialTheme.typography.bodySmall)
@@ -363,8 +371,10 @@ private fun CorporateStatusCard(
     stats: Result<ServerStats>?,
     onConnect: () -> Unit,
     onTrust: (String) -> Unit,
+    onOpenProcesses: () -> Unit,
 ) {
-    AppCard(Modifier.fillMaxWidth()) {
+    val openProcesses = onOpenProcesses.takeIf { connection is ConnectionState.Connected && stats?.getOrNull() != null }
+    AppCard(Modifier.fillMaxWidth(), onClick = openProcesses) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -446,14 +456,25 @@ private fun StatsView(stats: ServerStats) {
         UsageBar("CPU yükü", "%.2f / %d çekirdek".format(stats.load1, stats.cpus), (stats.load1 / stats.cpus.coerceAtLeast(1)).toFloat())
         if (stats.memTotal > 0) UsageBar("Bellek", "${size(stats.memUsed)} / ${size(stats.memTotal)}", stats.memUsed.toFloat() / stats.memTotal)
         if (stats.diskTotal > 0) UsageBar("Disk (/)", "${size(stats.diskUsed)} / ${size(stats.diskTotal)}", stats.diskUsed.toFloat() / stats.diskTotal)
-        stats.dockerRunning?.let {
-            Text("Docker · $it konteyner çalışıyor", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stats.dockerRunning?.let { "Docker · $it konteyner çalışıyor" } ?: "Sistem monitörü",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Sistem monitörünü aç",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun UsageBar(label: String, value: String, fraction: Float) {
+internal fun UsageBar(label: String, value: String, fraction: Float) {
     val clamped = fraction.coerceIn(0f, 1f)
     val tone = when {
         clamped > 0.9f -> Tone.DANGER
