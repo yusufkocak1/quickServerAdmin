@@ -4,6 +4,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
@@ -27,10 +28,19 @@ object HttpClients {
                 if (!request.url.host.equals(baseHost, ignoreCase = true)) return@addNetworkInterceptor chain.proceed(request)
                 val builder = request.newBuilder()
                 authHeaders().forEach { (name, value) -> if (request.header(name) == null) builder.header(name, value) }
-                chain.proceed(builder.build())
+                chain.proceed(builder.build()).keepMethodOnHttpsUpgrade()
             }
             .apply { if (allowInsecureTls) trustAllCertificates() }
             .build()
+
+    // OkHttp turns a POST into a GET on 301/302. Limited to the same path: Jenkins answers POSTs with a 302 that must stay a GET.
+    private fun Response.keepMethodOnHttpsUpgrade(): Response {
+        if (code != 301 && code != 302) return this
+        if (request.method == "GET" || request.method == "HEAD" || request.url.isHttps) return this
+        val target = header("Location")?.let(request.url::resolve) ?: return this
+        val isUpgrade = target.isHttps && target.host == request.url.host && target.encodedPath == request.url.encodedPath
+        return if (isUpgrade) newBuilder().code(308).build() else this
+    }
 
     private fun OkHttpClient.Builder.trustAllCertificates() {
         val trustAll = object : X509TrustManager {
