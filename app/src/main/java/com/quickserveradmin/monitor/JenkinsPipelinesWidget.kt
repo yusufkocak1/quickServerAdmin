@@ -51,7 +51,7 @@ class JenkinsPipelinesWidget : GlanceAppWidget() {
         app.monitorStore.reload()
         val state = app.monitorStore.state.value
         val style = app.preferences.style.value
-        provideContent { PipelinesContent(state, System.currentTimeMillis(), WidgetPalette.forStyle(style)) }
+        provideContent { PipelinesContent(state, System.currentTimeMillis(), WidgetPalette.forStyle(style, context)) }
     }
 
     companion object {
@@ -156,7 +156,7 @@ private fun PipelineCard(row: PipelineRow, now: Long, showServer: Boolean) {
             Text(detail, style = TextStyle(fontFamily = fontFamily, color = WhiteSoft, fontSize = 11.sp), maxLines = 1)
         }
         Spacer(GlanceModifier.width(6.dp))
-        Text(label, style = TextStyle(fontFamily = fontFamily, color = ColorProvider(color), fontSize = 10.sp, fontWeight = FontWeight.Bold))
+        Text(label, style = TextStyle(fontFamily = fontFamily, color = ColorProvider(LocalWidgetPalette.current.readable(color)), fontSize = 10.sp, fontWeight = FontWeight.Bold))
     }
 }
 

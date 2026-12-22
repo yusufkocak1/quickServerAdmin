@@ -42,7 +42,7 @@ private fun JsonElement?.asBoolean(): Boolean? {
 private data class NpmTokenRequest(val identity: String, val secret: String)
 
 @Serializable
-private data class NpmToken(val token: String)
+private data class NpmToken(val token: String? = null, @SerialName("requires_2fa") val requires2fa: Boolean = false)
 
 class NginxProxyManagerClient(baseUrl: String, private val email: String, private val password: String, allowInsecureTls: Boolean) {
 
@@ -56,17 +56,27 @@ class NginxProxyManagerClient(baseUrl: String, private val email: String, privat
     private suspend fun ensureToken() {
         if (token != null) return
         val body = http.json.encodeToString(NpmTokenRequest.serializer(), NpmTokenRequest(email, password)).toRequestBody(JSON)
-        token = try {
-            http.json.decodeFromString(NpmToken.serializer(), http.text("api/tokens", "POST", body)).token
+        val response = try {
+            http.json.decodeFromString(NpmToken.serializer(), http.text("api/tokens", "POST", body))
         } catch (e: PanelException) {
             if (e.code == 400 || e.code == 401) throw PanelException("Nginx Proxy Manager e-posta veya parola hatalı.", e.code)
             throw e
         }
+        token = response.token ?: throw PanelException(
+            if (response.requires2fa) "Bu Nginx Proxy Manager hesabında iki adımlı doğrulama açık. Uygulama için 2FA'sız ayrı bir kullanıcı oluştur."
+            else "Nginx Proxy Manager giriş yanıtında token yok.",
+        )
     }
 
     suspend fun proxyHosts(): List<NpmProxyHost> {
         ensureToken()
-        return http.get<List<NpmProxyHost>>("api/nginx/proxy-hosts?expand=certificate").sortedBy { it.domains.firstOrNull().orEmpty() }
+        val hosts = try {
+            http.get<List<NpmProxyHost>>("api/nginx/proxy-hosts?expand=certificate")
+        } catch (e: PanelException) {
+            if (e.code < 500) throw e
+            http.get<List<NpmProxyHost>>("api/nginx/proxy-hosts")
+        }
+        return hosts.sortedBy { it.domains.firstOrNull().orEmpty() }
     }
 
     suspend fun setEnabled(host: NpmProxyHost, enabled: Boolean) {

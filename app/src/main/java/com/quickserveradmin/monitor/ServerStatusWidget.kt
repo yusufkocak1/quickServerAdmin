@@ -1,6 +1,7 @@
 package com.quickserveradmin.monitor
 
 import android.content.Context
+import androidx.compose.ui.graphics.luminance
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -53,7 +54,7 @@ class ServerStatusWidget : GlanceAppWidget() {
         store.reload()
         val state = store.state.value
         val style = (context.applicationContext as QsaApplication).preferences.style.value
-        provideContent { WidgetContent(state, System.currentTimeMillis(), WidgetPalette.forStyle(style)) }
+        provideContent { WidgetContent(state, System.currentTimeMillis(), WidgetPalette.forStyle(style, context)) }
     }
 
     companion object {
@@ -106,15 +107,47 @@ data class WidgetPalette(
             0xFF00FF41.toInt(), 0x3300FF41, 0xFF4FCB6E.toInt(), monospace = true,
         )
 
-        fun forStyle(style: com.quickserveradmin.ui.theme.AppStyle) = when (style) {
+        fun corporate(context: Context) = fromResources(
+            context, R.drawable.widget_background_corporate, R.drawable.widget_card_corporate,
+            R.color.widget_corporate_text, R.color.widget_corporate_soft, R.color.widget_corporate_accent, R.color.widget_corporate_track,
+        )
+
+        fun materialYou(context: Context) = fromResources(
+            context, R.drawable.widget_background_you, R.drawable.widget_card_you,
+            R.color.widget_you_text, R.color.widget_you_soft, R.color.widget_you_accent, R.color.widget_you_track,
+        )
+
+        private fun fromResources(context: Context, background: Int, card: Int, text: Int, soft: Int, accent: Int, track: Int): WidgetPalette {
+            val softColor = context.getColor(soft)
+            return WidgetPalette(
+                background, card, Color(context.getColor(text)), Color(softColor),
+                context.getColor(accent), context.getColor(track), softColor,
+            )
+        }
+
+        fun forStyle(style: com.quickserveradmin.ui.theme.AppStyle, context: Context) = when (style) {
             com.quickserveradmin.ui.theme.AppStyle.MIDNIGHT -> MIDNIGHT
             com.quickserveradmin.ui.theme.AppStyle.MATRIX -> MATRIX
-            else -> VIVID
+            com.quickserveradmin.ui.theme.AppStyle.CORPORATE -> corporate(context)
+            com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU -> materialYou(context)
+            com.quickserveradmin.ui.theme.AppStyle.VIVID -> VIVID
         }
     }
 }
 
 val LocalWidgetPalette = androidx.compose.runtime.staticCompositionLocalOf { WidgetPalette.VIVID }
+
+internal fun WidgetPalette.readable(color: Color): Color {
+    if (text.luminance() > 0.5f) return color
+    return when (color) {
+        Color(WidgetGraphics.GOOD) -> Color(0xFF047857)
+        Color(WidgetGraphics.WARN) -> Color(0xFFB45309)
+        Color(WidgetGraphics.BAD) -> Color(0xFFB91C1C)
+        Color(0xFF60A5FA) -> Color(0xFF1D4ED8)
+        Color(0xFF9CA3AF) -> Color(0xFF4B5563)
+        else -> color
+    }
+}
 
 internal val White: ColorProvider
     @Composable get() = ColorProvider(LocalWidgetPalette.current.text)
@@ -272,7 +305,7 @@ private fun CompactServer(check: ServerCheck) {
                 contentDescription = status,
             )
         } else {
-            Text(status, style = TextStyle(fontFamily = fontFamily, color = ColorProvider(color), fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            Text(status, style = TextStyle(fontFamily = fontFamily, color = ColorProvider(LocalWidgetPalette.current.readable(color)), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         }
     }
 }
@@ -320,7 +353,7 @@ private fun ServerCard(check: ServerCheck, history: List<HistoryPoint>, chartHei
                     )
                     Image(
                         provider = ImageProvider(
-                            WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = chartHeightDp, color = LocalWidgetPalette.current.accent, maxValue = top),
+                            WidgetGraphics.sparkline(context, series, widthDp = widthDp - 24f, heightDp = chartHeightDp, color = LocalWidgetPalette.current.accent, maxValue = top, baselineColor = LocalWidgetPalette.current.track),
                         ),
                         contentDescription = "CPU geçmişi",
                     )

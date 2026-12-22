@@ -87,14 +87,14 @@ object WidgetGraphics {
         return listOf(25, 50, 75, 100).first { it >= max * 1.15f || it == 100 }
     }
 
-    fun sparkline(context: Context, values: List<Int?>, widthDp: Float, heightDp: Float, color: Int = WHITE, maxValue: Int = 100): Bitmap {
+    fun sparkline(context: Context, values: List<Int?>, widthDp: Float, heightDp: Float, color: Int = WHITE, maxValue: Int = 100, baselineColor: Int = 0x26FFFFFF): Bitmap {
         val density = context.resources.displayMetrics.density
         val width = (widthDp * density).toInt().coerceAtLeast(1)
         val height = (heightDp * density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val padding = 3f * density
-        val baseline = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = 0x26FFFFFF; strokeWidth = density }
+        val baseline = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = baselineColor; strokeWidth = density }
         canvas.drawLine(0f, height - padding, width.toFloat(), height - padding, baseline)
         val points = values.withIndex().filter { it.value != null }
         if (points.size < 2) return bitmap

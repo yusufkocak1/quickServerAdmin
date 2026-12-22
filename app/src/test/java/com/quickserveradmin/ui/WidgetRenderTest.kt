@@ -177,4 +177,31 @@ class WidgetRenderTest {
 
     @Test
     fun empty() = render("empty", ServerStatusWidget.MEDIUM, MonitorState())
+
+    private fun themed(style: com.quickserveradmin.ui.theme.AppStyle) =
+        com.quickserveradmin.monitor.WidgetPalette.forStyle(style, ApplicationProvider.getApplicationContext())
+
+    @Test
+    fun corporateLight() = render("corporate_light", dp(360f, 290f), palette = themed(com.quickserveradmin.ui.theme.AppStyle.CORPORATE))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun corporateDark() = render("corporate_dark", dp(360f, 290f), palette = themed(com.quickserveradmin.ui.theme.AppStyle.CORPORATE))
+
+    @Test
+    fun materialYouLight() = render("you_light", dp(360f, 290f), palette = themed(com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun materialYouDark() = render("you_dark", dp(360f, 290f), palette = themed(com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU))
+
+    @Test
+    fun pipelinesCorporateLight() = renderPipelines("corporate_light", dp(360f, 290f), pipelines, themed(com.quickserveradmin.ui.theme.AppStyle.CORPORATE))
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun pipelinesMaterialYouDark() = renderPipelines("you_dark", dp(360f, 290f), pipelines, themed(com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU))
+
+    @Test
+    fun pipelinesMaterialYouLight() = renderPipelines("you_light", dp(360f, 290f), pipelines, themed(com.quickserveradmin.ui.theme.AppStyle.MATERIAL_YOU))
 }

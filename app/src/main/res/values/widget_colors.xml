@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_corporate_background">#FFFFFFFF</color>
+    <color name="widget_corporate_stroke">#FFD6DCE5</color>
+    <color name="widget_corporate_card">#FFF1F4F8</color>
+    <color name="widget_corporate_text">#FF0F1B2D</color>
+    <color name="widget_corporate_soft">#FF5B6B7F</color>
+    <color name="widget_corporate_accent">#FF1F4E8C</color>
+    <color name="widget_corporate_track">#FFDCE3EC</color>
+
+    <color name="widget_you_background">#FFF3FBFC</color>
+    <color name="widget_you_card">#FFD8EEF3</color>
+    <color name="widget_you_text">#FF161D1F</color>
+    <color name="widget_you_soft">#FF3F484B</color>
+    <color name="widget_you_accent">#FF00687A</color>
+    <color name="widget_you_track">#FFBFE3EA</color>
+</resources>

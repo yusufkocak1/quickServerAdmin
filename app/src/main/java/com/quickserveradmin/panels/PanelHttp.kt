@@ -25,19 +25,28 @@ internal class PanelHttp(baseUrl: String, allowInsecureTls: Boolean, private val
                 .build()
             http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw PanelException(
-                        when (response.code) {
-                            401 -> "$product giriş bilgileri hatalı."
-                            403 -> "$product bu işlem için yetki vermedi."
-                            404 -> "$product'da bulunamadı."
-                            else -> "$product HTTP ${response.code} döndü."
-                        },
-                        response.code,
-                    )
+                    val detail = serverMessage(response.body?.string().orEmpty())
+                    val message = when (response.code) {
+                        401 -> "$product giriş bilgileri hatalı."
+                        403 -> "$product bu işlem için yetki vermedi."
+                        404 -> "$product'da bulunamadı."
+                        else -> "$product HTTP ${response.code} döndü (${request.method} /${path.substringBefore('?')})."
+                    }
+                    throw PanelException(if (detail != null) "$message\nSunucu: $detail" else message, response.code)
                 }
                 response.body?.string().orEmpty()
             }
         }
+
+    private fun serverMessage(body: String): String? {
+        val element = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return body.trim().take(200).takeIf { it.isNotEmpty() && !it.startsWith("<") }
+        fun find(e: kotlinx.serialization.json.JsonElement?): String? = when (e) {
+            is kotlinx.serialization.json.JsonObject -> (e["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: find(e["error"])
+            is kotlinx.serialization.json.JsonPrimitive -> e.content
+            else -> null
+        }
+        return find(element)?.take(200)
+    }
 
     suspend inline fun <reified T> get(path: String, extraHeaders: Map<String, String> = emptyMap()): T =
         json.decodeFromString(text(path, extraHeaders = extraHeaders))

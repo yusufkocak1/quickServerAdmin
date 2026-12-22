@@ -1,5 +1,6 @@
 package com.quickserveradmin
 
+import androidx.glance.appwidget.updateAll
 import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -34,8 +35,23 @@ class QsaApplication : Application(), androidx.work.Configuration.Provider {
 
     val connections by lazy { ConnectionRegistry(this) }
 
+    private var uiMode = 0
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val mode = newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        if (mode != uiMode) {
+            uiMode = mode
+            appScope.launch {
+                runCatching { com.quickserveradmin.monitor.ServerStatusWidget().updateAll(this@QsaApplication) }
+                runCatching { com.quickserveradmin.monitor.JenkinsPipelinesWidget().updateAll(this@QsaApplication) }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        uiMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
         serverRepository = ServerRepository(this)
         SshKeepAliveService.createChannel(this)
         com.quickserveradmin.monitor.MonitorWorker.createChannel(this)
